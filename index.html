@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0D0D1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nova">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="preload" as="image" href="./listen.jpg">
+<link rel="stylesheet" href="./app.css">
+<title>Nova AI</title>
+</head>
+<body data-base="./" class="mode-voice state-idle">
+
+<!-- Nova's portrait: two layers so state changes crossfade like on the Mac -->
+<div class="stage" id="stage">
+  <img class="nova-img" id="imgA" src="./listen.jpg" alt="">
+  <img class="nova-img hidden" id="imgB" src="./listen.jpg" alt="">
+  <div class="shade"></div>
+</div>
+
+<header class="top">
+  <img class="avatar" id="avatar" src="./listen.jpg" alt="Nova">
+  <div class="brand">
+    <div class="title">NOVA AI</div>
+    <div class="sub" id="sub">Always ready, sir.</div>
+  </div>
+  <button class="gear" id="gearBtn" aria-label="Settings" hidden>
+    <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+  </button>
+  <div class="modes" role="tablist">
+    <button class="mode" id="modeChat" role="tab">Chat</button>
+    <button class="mode on" id="modeVoice" role="tab">Voice</button>
+  </div>
+</header>
+
+<!-- Voice mode -->
+<section class="voice" id="voice">
+  <div class="caption" id="caption">
+    <div class="heard" id="heard"></div>
+    <div class="said" id="said">Tap the mic and talk to me, sir.</div>
+    <div class="links" id="vlinks"></div>
+  </div>
+  <div class="ring-wrap">
+    <canvas id="ring" width="240" height="240"></canvas>
+    <button class="mic" id="micBtn" aria-label="Talk to Nova">
+      <svg viewBox="0 0 24 24" class="ic-mic"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
+      <svg viewBox="0 0 24 24" class="ic-stop"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+  </div>
+  <div class="state-label" id="stateLabel">Tap to talk</div>
+  <label class="hands">
+    <input type="checkbox" id="handsFree"> Keep listening after each reply
+  </label>
+</section>
+
+<!-- Chat mode -->
+<section class="chat" id="chat">
+  <div class="msgs" id="msgs">
+    <div class="bubble n"><div class="nm">NOVA</div>Hello sir. I'm Nova, your personal AI. Type below, or switch to Voice to talk.</div>
+  </div>
+  <form class="bar" id="form" autocomplete="off">
+    <button type="button" class="sbtn spk" id="speakToggle" aria-label="Read replies aloud" title="Read replies aloud">
+      <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+    </button>
+    <input id="inp" type="text" placeholder="Ask Nova anything…" enterkeyhint="send" autocorrect="on">
+    <button type="submit" class="sbtn send" aria-label="Send">↑</button>
+  </form>
+</section>
+
+<!-- Settings (only used when Nova runs in the browser, e.g. on GitHub Pages) -->
+<div class="sheet" id="sheet" hidden>
+  <form class="sheet-card" id="settingsForm" autocomplete="off">
+    <div class="sheet-title">NOVA SETTINGS</div>
+    <label>Groq API key
+      <input id="setKey" type="password" placeholder="gsk_…" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="hint">Free at <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>. Saved only on this phone.</p>
+    <label>Your name <input id="setName" type="text" placeholder="Ishan"></label>
+    <label>Home city <input id="setCity" type="text" placeholder="Gurgaon"></label>
+    <label>Model <input id="setModel" type="text" autocapitalize="off" spellcheck="false"></label>
+    <div class="sheet-row">
+      <button type="button" class="ghost" id="clearMem">Clear memory</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</div>
+
+<script src="./brain.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

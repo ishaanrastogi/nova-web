@@ -21,7 +21,33 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   background:linear-gradient(to bottom,rgba(13,13,26,.75) 0%,rgba(13,13,26,0) 18%,rgba(13,13,26,0) 45%,rgba(13,13,26,.88) 78%,#0D0D1A 100%)}
 body.state-idle .nova-img{filter:brightness(.7) saturate(.85)}
 body.mode-chat .stage{filter:blur(18px) brightness(.35);transform:scale(1.08)}
-.stage{transition:filter .4s ease,transform .4s ease}
+.stage{transition:filter .4s ease}
+.stage .nova-img{transform:translate(var(--mtx,0),var(--mty,0)) rotate(var(--mrot,0)) scale(var(--msc,1));transform-origin:50% 30%}
+.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* Mood colour grades: the artwork stays the same, only the light changes */
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s ease,background .8s ease}
+body[data-mood=happy] .stage::after{opacity:1;background:radial-gradient(circle at 50% 15%,rgba(255,220,120,.18),transparent 60%)}
+body[data-mood=flirty] .stage::after{opacity:1;background:radial-gradient(circle at 50% 20%,rgba(255,80,160,.16),transparent 65%)}
+body[data-mood=seduced] .stage::after{opacity:1;background:radial-gradient(ellipse at 50% 25%,rgba(220,60,255,.10),rgba(120,0,90,.35) 85%);animation:breathe 3.5s ease-in-out infinite}
+body[data-mood=angry] .stage::after{opacity:1;background:radial-gradient(ellipse at 50% 30%,rgba(255,0,0,.05),rgba(160,0,0,.38) 90%);animation:pulse 1.2s ease-in-out infinite}
+body[data-mood=sad] .stage::after{opacity:1;background:linear-gradient(rgba(40,70,140,.28),rgba(10,20,60,.35))}
+body[data-mood=sad] .nova-img{filter:saturate(.65) brightness(.85)}
+body[data-mood=angry] .nova-img{filter:saturate(1.25) contrast(1.08)}
+body[data-mood=happy] .nova-img{filter:saturate(1.12) brightness(1.06)}
+body[data-mood=seduced] .nova-img{filter:saturate(1.15) brightness(1.03)}
+body.state-idle[data-mood] .nova-img{filter:brightness(.72) saturate(.85)}
+@keyframes breathe{0%,100%{opacity:.75}50%{opacity:1}}
+@keyframes pulse{0%,100%{opacity:.7}50%{opacity:1}}
+.moodbar{position:relative;z-index:4;display:flex;justify-content:flex-end;padding:0 14px;margin-top:-2px}
+body.mode-chat .moodbar{position:absolute;right:0;top:calc(env(safe-area-inset-top) + 62px)}
+.mood-btn{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:16px;font-size:12px;color:#F2C8EA;
+  background:rgba(8,8,16,.72);border:1px solid var(--line);backdrop-filter:blur(8px)}
+.mood-btn span,.mood-picker span{font-size:15px}
+.mood-picker{position:absolute;right:14px;top:36px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;
+  background:rgba(15,15,32,.96);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6);width:230px}
+.mood-picker[hidden]{display:none}
+.mood-picker button{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:12px;font-size:13px;color:#CFA8E8;border:1px solid transparent}
+.mood-picker button.on{border-color:var(--pink);background:#2A0A2A;color:#FF88DD}
 
 /* ── Header ─────────────────────────────────────────────────── */
 .top{position:relative;z-index:2;display:flex;align-items:center;gap:10px;
@@ -116,3 +142,7 @@ body.mode-chat .chat{display:flex}
 .sheet-row button{flex:1;padding:12px;border-radius:14px;font-size:15px}
 .primary{background:#2A0A2A;border:1px solid var(--pink);color:#FF88DD}
 .ghost{border:1px solid var(--line);color:#9a77b8}
+.moodbar{gap:8px}
+.install{color:#FF88DD;border-color:var(--pink)}
+.install[hidden]{display:none}
+body.mode-chat .msgs{padding-top:48px}

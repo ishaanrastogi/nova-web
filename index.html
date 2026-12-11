@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Nova">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="preload" as="image" href="./listen.jpg">
 <link rel="stylesheet" href="./app.css">
@@ -20,6 +21,7 @@
 <div class="stage" id="stage">
   <img class="nova-img" id="imgA" src="./listen.jpg" alt="">
   <img class="nova-img hidden" id="imgB" src="./listen.jpg" alt="">
+  <canvas class="fx" id="fx"></canvas>
   <div class="shade"></div>
 </div>
 
@@ -37,6 +39,13 @@
     <button class="mode on" id="modeVoice" role="tab">Voice</button>
   </div>
 </header>
+
+<!-- Mood: Auto lets Nova pick from the conversation, or lock one in -->
+<div class="moodbar">
+  <button class="mood-btn install" id="installBtn" hidden>⬇ Install Nova</button>
+  <button class="mood-btn" id="moodBtn" aria-label="Change Nova's mood"></button>
+  <div class="mood-picker" id="moodPicker" hidden></div>
+</div>
 
 <!-- Voice mode -->
 <section class="voice" id="voice">
@@ -91,6 +100,7 @@
 </div>
 
 <script src="./brain.js"></script>
+<script src="./mood.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

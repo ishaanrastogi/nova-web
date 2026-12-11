@@ -26,6 +26,7 @@ function setState(s) {
   $("stateLabel").textContent = st.label;
   $("sub").textContent = connected ? st.sub : "Reconnecting…";
   $("avatar").src = IMG(st.img);
+  if (window.NovaMood) NovaMood.setImage(st.img);
   if (st.img !== prev) {            // crossfade like the Mac fade/blur
     back.src = IMG(st.img);
     back.classList.remove("hidden");
@@ -99,7 +100,7 @@ let send;
 if (window.NovaBrain) {
   NovaBrain.onReminder = text => handlers.reminder && handlers.reminder({ text });
   send = (ev, data) => {
-    NovaBrain.answer(data.text)
+    NovaBrain.answer(data.text, data.mood)
       .catch(e => ({ text: "Sorry sir, something went wrong: " + e.message, sources: [], map_url: null, mood: "speak" }))
       .then(r => handlers.nova_reply(r));
   };
@@ -119,13 +120,14 @@ function ask(text, from) {
   addMsg("u", text);
   pending++; showTyping();
   setState("thinking");
-  send("user_message", { text });
+  send("user_message", { text, mood: NovaMood.requested() });
 }
 
 on("nova_reply", d => {
   pending = Math.max(0, pending - 1);
   if (!pending) hideTyping();
   if (d.heard) { addMsg("u", d.heard); $("heard").textContent = "You: " + d.heard; }
+  NovaMood.fromReply(d.mood_tag);
   addMsg("n", d.text, d.sources || [], d.map_url);
   if (pending) showTyping();
   showCaption(d.text, d.sources || [], d.map_url);
@@ -248,7 +250,8 @@ function say(text, done) {
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   if (voice) u.voice = voice;
-  u.rate = 1.05; u.pitch = 1.1;
+  const mv = NovaMood.voice();           // mood colours her voice too
+  u.rate = mv.rate; u.pitch = mv.pitch;
   let finished = false;
   const end = () => { if (finished) return; finished = true; clearInterval(keep); if (done) done(); };
   u.onend = end; u.onerror = end;
@@ -309,7 +312,7 @@ function startListening() {
       const cancelled = recorder && recorder._cancel; recorder = null;
       if (cancelled || !chunks.length) { setState("idle"); return; }
       const fr = new FileReader();
-      fr.onload = () => { origin = "voice"; setState("thinking"); pending++; showTyping(); send("voice_message", { audio: fr.result }); };
+      fr.onload = () => { origin = "voice"; setState("thinking"); pending++; showTyping(); send("voice_message", { audio: fr.result, mood: NovaMood.requested() }); };
       fr.readAsDataURL(new Blob(chunks, { type: chunks[0].type || "audio/webm" }));
     };
     recorder.start(); setState("listening");
@@ -354,6 +357,19 @@ if (window.NovaBrain) {
   };
   if (!B.settings().key) setTimeout(open, 400);
 }
+
+// ── Install as an app (Chrome "Add to Home screen" with Nova's face) ──────
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register(BASE === "./" ? "./sw.js" : "/sw.js").catch(() => {});
+}
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
+$("installBtn").onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); await installEvt.userChoice.catch(() => {});
+  installEvt = null; $("installBtn").hidden = true;
+};
+window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
 
 setMode(mode);
 window.novaDebug = { setState, ask };   // handy for testing from the console

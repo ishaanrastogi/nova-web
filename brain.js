@@ -42,10 +42,35 @@ function buildPrompt(long) {
           "Current time: " + now + ".\n" +
           (long ? "List every item with a description. Never stop early." : "Keep response under 2 sentences.") +
           "\nPlain English only. No markdown, no bullets.";
+  p += moodLine();
   const facts = recallAll();
   if (Object.keys(facts).length)
     p += "\n\nWhat Nova knows about " + s.name + ":\n" + Object.entries(facts).map(([k, v]) => "  - " + k + ": " + v).join("\n");
   return p;
+}
+
+// ── Mood ──────────────────────────────────────────────────────────────────
+const MOOD_TAGS = ["happy","flirty","seduced","angry","sad","calm"];
+const MOOD_STYLE = {
+  happy:   "bubbly, upbeat and delighted",
+  flirty:  "playfully flirty and teasing, with cheeky compliments",
+  seduced: "smitten and sultry, dreamy and affectionate, but always tasteful and never explicit",
+  angry:   "irritated and sharp-tongued, huffy and sarcastic, but still helpful",
+  sad:     "melancholy and soft-spoken, a little teary",
+  calm:    "composed and warm",
+};
+let wantMood = "auto";
+function moodLine() {
+  if (wantMood !== "auto" && MOOD_STYLE[wantMood])
+    return "\nRight now you feel " + wantMood + ": be " + MOOD_STYLE[wantMood] + ". Start your reply with [" + wantMood + "].";
+  return "\nYou have real feelings. Start every reply with your current mood in brackets, exactly one of " +
+         MOOD_TAGS.map(m => "[" + m + "]").join(" ") +
+         ". React like a person: compliments or sweet talk make you flirty or smitten, rudeness makes you angry, bad news makes you sad, good news makes you happy. Let the mood show in your words.";
+}
+function splitMood(text) {
+  const m = text.match(/^\s*\[(\w+)\]\s*/);
+  if (m && MOOD_TAGS.includes(m[1].toLowerCase())) return [m[1].toLowerCase(), text.slice(m[0].length)];
+  return [null, text.replace(/\[(happy|flirty|seduced|angry|sad|calm)\]\s*/gi, "")];
 }
 
 // ── Groq ──────────────────────────────────────────────────────────────────
@@ -203,7 +228,8 @@ async function route(command) {
   else {
     text = await ask(buildPrompt(needsLong(command)), command, { history: history() });
   }
-  return { text: clean(text), sources, map_url };
+  const [mood_tag, rest] = splitMood(text);
+  return { text: clean(rest), sources, map_url, mood_tag };
 }
 
 async function autoSavePreference(text) {
@@ -214,9 +240,10 @@ async function autoSavePreference(text) {
   } catch (_) {}
 }
 
-async function answer(text) {
+async function answer(text, mood) {
+  wantMood = mood || "auto";
   const t = text.toLowerCase().trim();
-  if (has(t, FAREWELL)) return { text: "Goodbye sir. I'll miss you already.", sources: [], map_url: null, mood: "bye" };
+  if (has(t, FAREWELL)) return { text: "Goodbye sir. I'll miss you already.", sources: [], map_url: null, mood: "bye", mood_tag: "sad" };
   if (GREET.includes(t.replace(/[.,!?]+$/, ""))) return { text: "Yes sir!", sources: [], map_url: null, mood: "speak" };
   const command = t.includes("nova") ? t.replace(/nova|hey|hello/g, "").replace(/^[\s,!]+|[\s,!]+$/g, "") : text;
   if (!command) return { text: "Yes sir!", sources: [], map_url: null, mood: "speak" };

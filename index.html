@@ -145,6 +145,7 @@
     <div class="title">NOVA AI</div>
     <div class="sub" id="sub">Always ready, sir.</div>
   </div>
+  <button class="gear drivebtn" id="driveBtn" aria-label="Drive mode">🚗</button>
   <button class="gear" id="gearBtn" aria-label="Settings" hidden>
     <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
   </button>
@@ -193,6 +194,10 @@
     <button type="button" class="sbtn spk" id="speakToggle" aria-label="Read replies aloud" title="Read replies aloud">
       <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
     </button>
+    <button type="button" class="sbtn att" id="attachBtn" aria-label="Give Nova a PDF about you" title="Give Nova a PDF about you" hidden>
+      <svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5a4.5 4.5 0 0 0-9 0v11.5a6 6 0 0 0 12 0v-10h-1.5z"/></svg>
+    </button>
+    <input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
     <input id="inp" type="text" placeholder="Ask Nova anything…" enterkeyhint="send" autocorrect="on">
     <button type="submit" class="sbtn send" id="sendBtn" aria-label="Send" disabled>↑</button>
   </form>
@@ -242,6 +247,7 @@
 
     <section class="dsec"><h4>💭 What Nova remembers</h4><div id="dFacts" class="dlist"></div>
       <form class="dadd" id="dAdd"><input id="dKey" placeholder="e.g. birthday" autocomplete="off"><input id="dVal" placeholder="e.g. 14 March" autocomplete="off"><button class="primary">Add</button></form>
+      <button type="button" class="ghost small" id="dPdf">📄 Teach Nova from a PDF (CV, notes, profile…)</button>
       <p class="hint">Nova also learns by herself when you tell her things like "my sister is Riya" or "I'm vegetarian".</p></section>
 
     <section class="dsec"><h4>💬 Chats</h4><div id="dChats" class="dstat"></div>
@@ -259,6 +265,7 @@
 <script src="./mood.js"></script>
 <script src="./voice.js"></script>
 <script src="./trip.js"></script>
+<script src="./drive.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

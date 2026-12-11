@@ -715,8 +715,34 @@ async function answer(text, mood, voice, current) {
   }
 }
 
+// Read a document he gave Nova and keep the facts about him
+async function learnFromDocument(name, text) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length < 40) return { saved: [], note: "empty" };
+  const parts = [];
+  for (let i = 0; i < clean.length && parts.length < 5; i += 9000) parts.push(clean.slice(i, i + 9000));
+  const saved = new Set();
+  for (const part of parts) {
+    const known = Object.keys(recallAll()).join(", ");
+    const ex = await ask("You read a document the user gave you about himself, called '" + name + "'. " +
+      "Extract every lasting personal fact about HIM: name, age or birthday, contact city, education, school or college, degrees, jobs, employers, roles, skills, projects, achievements, languages, interests, family, health notes, goals. " +
+      "Skip facts about other people unless they relate to him (e.g. 'sister|Riya'). Reuse existing keys when they fit; existing keys: " + (known || "none") + ". " +
+      "Never include passwords, ID numbers, bank or card details. Reply ONLY as key|value lines, at most 40, or NONE.", part, { max: 1500 });
+    ex.split("\n").forEach(line => {
+      if (!line.includes("|")) return;
+      const [k, ...rest] = line.split("|"); const key = k.replace(/^[-*\d.\s]+/, "").trim().toLowerCase(), v = rest.join("|").trim();
+      if (!key || !v || key.length > 40 || v.length > 200 || /^none$/i.test(v)) return;
+      if (/password|passport|aadhaar|pan number|ssn|account number|card number|cvv|otp/.test(key)) return;
+      remember(key, v); saved.add(key);
+    });
+  }
+  const m = mem(); m.conversations.push({ time: new Date().toISOString(), user: "[gave Nova the PDF " + name + "]", nova: "Learned " + saved.size + " facts" });
+  m.conversations = m.conversations.slice(-50); saveMem(m);
+  return { saved: [...saved] };
+}
+
 window.NovaBrain = {
-  answer, settings, LS, DEFAULT_MODEL,
+  answer, settings, LS, DEFAULT_MODEL, learnFromDocument,
   facts: recallAll, remember, forget, clock: clockInfo, syncClock, tzOffset,
   reminders: () => reminders().filter(r => !r.done).sort((a, b) => a.at - b.at),
   cancelReminderById: id => { saveReminders(reminders().filter(r => r.id !== id)); armReminders(); },

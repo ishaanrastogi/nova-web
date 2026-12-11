@@ -376,3 +376,82 @@ body.mode-chat .msgs{padding-top:62px}
 .remcard .rb a,.remcard .rb button{padding:7px 11px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);text-decoration:none}
 .remcard .rb .on{background:rgba(61,220,151,.18);border-color:rgba(61,220,151,.5)}
 .data-card [hidden]{display:none!important}
+
+/* ── Drive mode ──────────────────────────────────────────────────────────── */
+.drivebtn{font-size:19px;margin-right:6px;background:rgba(255,110,180,.1);border:1px solid rgba(255,110,180,.35)}
+.drive{position:fixed;inset:0;z-index:80;background:#05030a;opacity:0;transform:scale(1.03);transition:opacity .45s var(--ease),transform .5s var(--ease)}
+.drive.in{opacity:1;transform:none}
+.drive.out{opacity:0;transform:scale(.98)}
+body.driving{overflow:hidden}
+/* intro: Nova in her city, a neon car pulls up beside her */
+.dv-intro{position:absolute;inset:0;z-index:5;overflow:hidden;background:#05030a;transition:opacity .6s var(--ease),filter .6s}
+.dv-intro.out{opacity:0;filter:blur(8px)}
+.dv-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%;animation:dvBgIn 1.2s var(--ease) both}
+@keyframes dvBgIn{from{opacity:0;filter:brightness(.3) saturate(1.6)}}
+.dv-shade{position:absolute;inset:0;background:linear-gradient(to bottom,rgba(5,3,10,.55),transparent 22%,transparent 50%,rgba(5,3,10,.85) 78%,#05030a)}
+.dv-road{position:absolute;left:0;right:0;bottom:0;height:20%;background:linear-gradient(#120a1e,#05030a);border-top:2px solid rgba(255,110,180,.55);box-shadow:0 -6px 30px rgba(194,31,178,.45)}
+.dv-road i{position:absolute;left:0;right:0;top:45%;height:4px;background:repeating-linear-gradient(90deg,#FFD0EC 0 40px,transparent 40px 90px);opacity:.7;animation:dvLane .5s linear 3}
+@keyframes dvLane{to{background-position:-90px 0}}
+.dv-carwrap{position:absolute;left:4%;right:4%;bottom:9%;animation:dvPull 1.5s .35s cubic-bezier(.2,.8,.25,1) both}
+@keyframes dvPull{from{transform:translateX(115%)}80%{transform:translateX(-2%)}to{transform:none}}
+.dcar{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 10px 18px rgba(0,0,0,.7))}
+.dcar .neon{fill:none;stroke:#FF6EB4;stroke-width:3;filter:drop-shadow(0 0 6px #FF6EB4)}
+.dcar .neon2{fill:none;stroke:#C21FB2;stroke-width:1.5;opacity:.7}
+.dcar .head{fill:#fff6d8;filter:drop-shadow(0 0 8px #fff6d8)}
+.dcar .tail{fill:#FF2D55;filter:drop-shadow(0 0 8px #FF2D55)}
+.dcar .beam{opacity:0;animation:dvBeam 1.4s 1.75s ease-out forwards}
+@keyframes dvBeam{0%{opacity:0}15%{opacity:1}30%{opacity:.3}45%{opacity:1}100%{opacity:.75}}
+.dcar .wheel{transform-box:fill-box;transform-origin:center}
+.dcar .wheel>*{animation:dvSpin .3s linear 5 .35s}
+.dcar .wheel{animation:none}
+@keyframes dvSpin{to{transform:rotate(-1turn)}}
+.dv-title{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 9%);text-align:center;display:flex;flex-direction:column;gap:6px}
+.dv-title b{font-size:34px;font-weight:900;letter-spacing:.28em;text-indent:.28em;color:#fff;text-shadow:0 0 14px #FF6EB4,0 0 34px #C21FB2;animation:dvTitle .9s 1.1s var(--spring) both}
+.dv-title span{font-size:15px;color:#FFD0EC;animation:spFadeIn .8s 1.6s both}
+@keyframes dvTitle{from{opacity:0;letter-spacing:.8em;filter:blur(8px)}}
+@keyframes spFadeIn{from{opacity:0;transform:translateY(6px)}}
+.dv-skip{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;font-size:12px;color:rgba(255,255,255,.45)}
+/* driving UI */
+.dv-ui{position:absolute;inset:0}
+.dv-map{position:absolute;inset:0;background:#0b0814;color:#b9a3cf;display:grid;place-items:center}
+.dv-flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle,transparent 40%,rgba(255,77,109,.55));z-index:3}
+.dv-flash.go{animation:dvFlash .9s ease-out}
+@keyframes dvFlash{15%{opacity:1}100%{opacity:0}}
+.dv-top{position:absolute;z-index:4;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 10px);display:flex;gap:8px;align-items:flex-start}
+.dv-nova{flex:1;display:flex;gap:10px;align-items:center;padding:8px 12px 8px 8px;border-radius:20px;background:rgba(14,8,24,.82);
+  border:1px solid rgba(255,110,180,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 24px rgba(194,31,178,.3)}
+.dv-nova img{width:54px;height:54px;border-radius:50%;object-fit:cover;object-position:50% 12%;border:2px solid #FF6EB4;box-shadow:0 0 14px #FF6EB4;animation:dvBreath 3s ease-in-out infinite}
+@keyframes dvBreath{50%{box-shadow:0 0 22px #FF6EB4,0 0 40px rgba(194,31,178,.6)}}
+.dv-nova b{display:block;font-size:12px;letter-spacing:.14em;color:#FF88CC}
+.dv-nova b em{font-style:normal;letter-spacing:0;color:#b9a3cf;font-weight:500}
+.dv-line{display:block;font-size:15px;color:#fff;margin-top:2px;line-height:1.3}
+.dv-line.pop{animation:dvPop .5s var(--spring)}
+@keyframes dvPop{from{opacity:0;transform:translateY(6px)}}
+.dv-x{width:48px;height:48px;border-radius:50%;flex:none;background:rgba(14,8,24,.82);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.dv-bottom{position:absolute;z-index:4;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.dv-speed{position:relative;width:132px;height:132px;border-radius:50%;background:rgba(14,8,24,.85);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(255,110,180,.3)}
+.dv-speed svg{position:absolute;inset:6px;transform:rotate(-90deg)}
+.dv-track{fill:none;stroke:rgba(255,255,255,.08);stroke-width:7}
+.dv-arc{fill:none;stroke:#3DDC97;stroke-width:7;stroke-linecap:round;stroke-dasharray:283;stroke-dashoffset:283;transition:stroke-dashoffset .8s var(--ease),stroke .5s}
+.dv-speed>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dv-num{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.dv-speed small{font-size:12px;color:#b9a3cf;margin-top:2px}
+.dv-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.dv-awake,.dv-acc{font-size:11px;padding:4px 9px;border-radius:999px;background:rgba(14,8,24,.8);color:#b9a3cf;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.dv-awake.warn{color:#FFB020}
+.dv-btns{display:flex;gap:8px}
+.dv-btns button{width:54px;height:54px;border-radius:50%;background:rgba(14,8,24,.85);border:1px solid rgba(255,110,180,.35);color:#fff;font-size:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.dv-me{background:none;border:0}
+.dv-me i{display:block;width:34px;height:34px;transform:rotate(var(--hd,0deg));transition:transform .6s var(--ease);
+  background:radial-gradient(circle at 50% 60%,#4DA3FF 0 9px,rgba(77,163,255,.25) 10px,transparent 17px)}
+.dv-me i::before{content:"";position:absolute;left:50%;top:0;margin-left:-7px;border:7px solid transparent;border-bottom:12px solid #fff;border-top:0;filter:drop-shadow(0 0 4px #4DA3FF)}
+.drive .leaflet-control-attribution{background:rgba(0,0,0,.45);color:#999;font-size:9px;margin-bottom:160px!important}
+@media (prefers-reduced-motion:reduce){.dv-carwrap,.dcar *,.dv-title b{animation:none!important}.dcar .beam{opacity:.75}}
+.dv-map{z-index:0}.dv-ui{z-index:0}.dv-intro{z-index:10}
+.dv-title{top:auto;bottom:calc(env(safe-area-inset-bottom) + 34px)}
+.dv-road{height:30%}
+.dv-carwrap{bottom:15%}
+.dv-road i{top:58%}
+.dv-road i{top:30%}
+@media (max-width:430px){.top .gear{width:36px;height:36px}.drivebtn{font-size:16px;margin-right:2px}.title{letter-spacing:1.5px;font-size:15px}.brand .sub{font-size:11px}}

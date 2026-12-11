@@ -529,6 +529,57 @@ if (window.NovaBrain) {
     B.LS.set("tomtom-key", $("setTomTom").value.trim());
     sheet.hidden = true;
   });
+  // ── PDFs: Nova reads them and remembers what's about him ──
+  let pdfjs = null;
+  function loadPdfJs() {
+    if (pdfjs) return Promise.resolve(pdfjs);
+    return new Promise((res, rej) => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      sc.onload = () => { pdfjs = window.pdfjsLib; pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(pdfjs); };
+      sc.onerror = rej; document.head.appendChild(sc);
+    });
+  }
+  async function readPdf(file) {
+    const lib = await loadPdfJs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const n = Math.min(doc.numPages, 60); let text = "";
+    for (let i = 1; i <= n; i++) {
+      const pg = await doc.getPage(i);
+      const c = await pg.getTextContent();
+      text += c.items.map(it => it.str).join(" ") + "\n";
+    }
+    return { text, pages: doc.numPages };
+  }
+  async function learnPdf(file) {
+    if (!file) return;
+    if (!B.settings().key) { open(); toast("Add your Groq key first"); return; }
+    setMode("chat");
+    addMsg("u", "📄 " + file.name);
+    pending++; showTyping(); setState("thinking");
+    let msg;
+    try {
+      const { text, pages } = await readPdf(file);
+      if (text.replace(/\s/g, "").length < 40) msg = "I opened " + file.name + ", sir, but there's no readable text in it. It looks like a scanned image. Try a PDF with selectable text.";
+      else {
+        const r = await B.learnFromDocument(file.name, text);
+        const facts = B.facts();
+        msg = r.saved.length
+          ? "I read " + file.name + " (" + pages + " page" + (pages > 1 ? "s" : "") + ") and remembered " + r.saved.length + " things about you: " +
+            r.saved.slice(0, 8).map(k => k + " (" + facts[k] + ")").join(", ") + (r.saved.length > 8 ? ", and more" : "") + ". You can see or edit them in ⚙️ → My data."
+          : "I read " + file.name + ", sir, but didn't find anything personal about you in it.";
+      }
+    } catch (e) {
+      msg = e && e.status === 401 ? "Groq says your API key isn't valid, sir." : "Sorry sir, I couldn't read that PDF (" + ((e && e.message) || "unknown error") + ").";
+    }
+    pending = Math.max(0, pending - 1); if (!pending) hideTyping();
+    addMsg("n", msg); setState("speaking"); setTimeout(() => setState("idle"), 1500);
+    if (speakReplies) say(msg);
+  }
+  $("attachBtn").hidden = false;
+  $("attachBtn").onclick = () => { buzz(); $("pdfIn").click(); };
+  $("pdfIn").onchange = e => { const f = e.target.files[0]; e.target.value = ""; learnPdf(f); };
+
   // ── My data ──
   const ds = $("dataSheet");
   const esc = t => String(t);
@@ -606,6 +657,7 @@ if (window.NovaBrain) {
     paintData();
   };
   $("dNotif").onclick = () => { buzz(); Notification.requestPermission().then(paintData); };
+  $("dPdf").onclick = () => { buzz(); closeData(); $("pdfIn").click(); };
   $("dAdd").addEventListener("submit", e => {
     e.preventDefault();
     const k = $("dKey").value.trim(), v = $("dVal").value.trim();

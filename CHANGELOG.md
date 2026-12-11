@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.8.0](updates/v1.8.0.md) | 11 Dec 2026 | Drive mode (live map, speed, screen on, Nova reacts to jolts, car intro); teach Nova from a PDF |
 | [1.7.0](updates/v1.7.0.md) | 11 Dec 2026 | Natural-language reminders in your GPS time zone, add to calendar and optional phone push when closed; My data screen (edit, export, delete); Nova remembers what you tell her |
 | [1.6.1](updates/v1.6.1.md) | 11 Dec 2026 | Traffic / open map / where is always open the floating map; more human voice; Android speech cut-off fixed; pills no longer cover messages |
 | [1.6.0](updates/v1.6.0.md) | 11 Dec 2026 | When to leave with ETA and traffic in a floating map, precise GPS start, photo cards for places, full-length launch reveal, smoother replies |

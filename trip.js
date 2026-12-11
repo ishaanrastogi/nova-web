@@ -114,5 +114,5 @@ function close() {
   if (!win) return;
   win.classList.remove("show"); win.classList.add("gone");
 }
-window.NovaTrip = { open, close };
+window.NovaTrip = { open, close, loadLeaflet };
 })();

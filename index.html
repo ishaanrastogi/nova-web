@@ -19,57 +19,81 @@
 <!-- ── Launch screen (inline so it paints before anything else loads) ─────── -->
 <style>
 #splash{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:#0D0D1A;color:#fff;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
-  padding:env(safe-area-inset-top) 24px env(safe-area-inset-bottom);-webkit-tap-highlight-color:transparent;
-  transition:opacity .7s cubic-bezier(.22,.8,.24,1),transform .7s cubic-bezier(.22,.8,.24,1),filter .7s}
-#splash.out{opacity:0;transform:scale(1.08);filter:blur(8px);pointer-events:none}
-#splash .bg{position:absolute;inset:-10%;background:url("./listen.jpg") center 20%/cover;filter:blur(38px) saturate(1.4);opacity:.35;transform:scale(1.15)}
-#splash .aur{position:absolute;width:140vmax;height:140vmax;left:50%;top:50%;margin:-70vmax 0 0 -70vmax;opacity:.55;
-  background:conic-gradient(from 0deg,#CC4444,#C21FB2,#7B21CA,#D94E7D,#FF6EB4,#CC4444);filter:blur(90px);animation:spSpin 9s linear infinite}
-#splash .vig{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,transparent 0,rgba(13,13,26,.55) 45%,#0D0D1A 85%)}
-#splash .spk{position:absolute;bottom:-20px;font-size:16px;opacity:0;animation:spFloat linear infinite}
-#splash .face{position:relative;width:176px;height:176px;margin-bottom:26px;animation:spPop 1s cubic-bezier(.3,1.35,.5,1) both}
-#splash .ring{position:absolute;inset:-7px;border-radius:50%;padding:4px;
-  background:conic-gradient(from 0deg,#CC4444,#C21FB2,#7B21CA,#D94E7D,#FF6EB4,#CC4444);
+  background:#07050f;color:#fff;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);-webkit-tap-highlight-color:transparent;
+  transition:opacity .75s cubic-bezier(.22,.8,.24,1),transform .75s cubic-bezier(.22,.8,.24,1),filter .75s}
+#splash.out{opacity:0;transform:scale(1.06);filter:blur(10px);pointer-events:none}
+/* city: her own picture, blurred and drifting, plus a neon grid floor */
+#splash .city{position:absolute;inset:-12%;background:url("./listen.jpg") center 30%/cover;filter:blur(30px) saturate(1.6) brightness(.55);
+  animation:spDrift 8s ease-in-out infinite alternate}
+#splash .aur{position:absolute;width:150vmax;height:150vmax;left:50%;top:50%;margin:-75vmax 0 0 -75vmax;opacity:.45;mix-blend-mode:screen;
+  background:conic-gradient(from 0deg,#CC4444,#C21FB2,#7B21CA,#D94E7D,#FF6EB4,#CC4444);filter:blur(100px);animation:spSpin 10s linear infinite}
+#splash .floor{position:absolute;left:-50%;right:-50%;bottom:-8%;height:42%;transform:perspective(320px) rotateX(62deg);transform-origin:bottom;
+  background:repeating-linear-gradient(90deg,rgba(255,110,180,.45) 0 1px,transparent 1px 44px),repeating-linear-gradient(0deg,rgba(194,31,178,.45) 0 1px,transparent 1px 44px);
+  -webkit-mask:linear-gradient(to top,#000 10%,transparent 90%);mask:linear-gradient(to top,#000 10%,transparent 90%);animation:spGrid 1.4s linear infinite}
+#splash .vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 0,rgba(7,5,15,.35) 50%,#07050f 95%)}
+#splash .spk{position:absolute;bottom:-20px;opacity:0;animation:spFloat linear infinite;pointer-events:none}
+/* Nova, full length, revealed by a neon scan line, posing like a hologram */
+#splash .hero{position:relative;width:min(66vw,300px,calc((100vh - 270px) * .665));aspect-ratio:732/1100;
+  animation:spFloatY 4s ease-in-out infinite,spTilt 6s ease-in-out infinite;transform-style:preserve-3d}
+#splash .frame{position:absolute;inset:-3px;border-radius:26px;padding:3px;
+  background:conic-gradient(from var(--a,0deg),#FF6EB4,#C21FB2,#7B21CA,#CC4444,#FF6EB4);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
-  animation:spSpin 2.4s linear infinite;filter:drop-shadow(0 0 14px #C21FB2)}
-#splash .glow{position:absolute;inset:-26px;border-radius:50%;background:radial-gradient(circle,rgba(194,31,178,.55),transparent 70%);animation:spPulse 1.8s ease-in-out infinite}
-#splash .pic{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#1a1028;animation:spBreathe 3.2s ease-in-out infinite}
-#splash .pic img{position:absolute;width:440px;max-width:none;left:-128px;top:-62px}
-#splash h1{margin:0;font-size:46px;font-weight:800;letter-spacing:.32em;text-indent:.32em;display:flex}
-#splash h1 span{display:inline-block;background:linear-gradient(100deg,#fff 30%,#FF6EB4 50%,#fff 70%) 0 0/300% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;opacity:0;
-  animation:spRise .7s cubic-bezier(.3,1.35,.5,1) forwards,spShine 2.6s 1.2s ease-in-out infinite}
-#splash .hi{margin:10px 0 22px;font-size:16px;color:rgba(255,255,255,.82);opacity:0;animation:spFade .8s .75s forwards}
-#splash .feats{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:340px;min-height:84px}
-#splash .feats b{font-weight:600;font-size:13px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.1);
-  border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transform:translateY(10px) scale(.9);
-  animation:spChip .55s cubic-bezier(.3,1.35,.5,1) forwards}
-#splash .tag{height:22px;margin-top:20px;font-size:14px;color:#FFB3DA;transition:opacity .35s,transform .35s}
-#splash .tag.swap{opacity:0;transform:translateY(6px)}
-#splash .bar{width:180px;height:4px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:20px;overflow:hidden}
-#splash .bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#C21FB2,#FF6EB4);box-shadow:0 0 12px #FF6EB4;
-  animation:spLoad var(--splash-ms,3800ms) cubic-bezier(.45,.05,.35,1) forwards}
-#splash .skip{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 18px);font-size:12px;color:rgba(255,255,255,.45);opacity:0;animation:spFade .6s 1.6s forwards}
+  filter:drop-shadow(0 0 10px #FF6EB4) drop-shadow(0 0 28px #C21FB2);opacity:0;animation:spFade .6s .9s forwards,spTrace 2.2s linear infinite}
+#splash .halo{position:absolute;inset:-14%;border-radius:40%;background:radial-gradient(closest-side,rgba(255,110,180,.45),transparent);filter:blur(12px);animation:spPulse 2.2s ease-in-out infinite}
+#splash .in{position:absolute;inset:0;border-radius:24px;overflow:hidden;background:#140a22;clip-path:inset(100% 0 0 0 round 24px);
+  animation:spReveal 1.15s .2s cubic-bezier(.65,0,.25,1) forwards}
+#splash .in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;max-width:none}
+#splash .in img.p0{opacity:1}
+#splash .in img.on{animation:spGlitch .45s cubic-bezier(.3,1.35,.5,1) forwards}
+#splash .scan{position:absolute;left:-6%;right:-6%;height:3px;top:100%;border-radius:3px;background:linear-gradient(90deg,transparent,#fff,#FF6EB4,#fff,transparent);
+  box-shadow:0 0 18px 4px #FF6EB4,0 0 40px 10px rgba(194,31,178,.6);animation:spScan 1.15s .2s cubic-bezier(.65,0,.25,1) forwards}
+#splash .holo{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.28) 48%,rgba(255,110,180,.25) 52%,transparent 65%) -150% 0/250% 100% no-repeat;
+  mix-blend-mode:screen;animation:spHolo 2.4s 1.3s ease-in-out infinite}
+#splash .lines{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 3px);mix-blend-mode:overlay}
+#splash .reflect{position:absolute;left:0;right:0;top:100%;height:30%;margin-top:8px;border-radius:24px;overflow:hidden;opacity:.22;
+  -webkit-mask:linear-gradient(#000,transparent 75%);mask:linear-gradient(#000,transparent 75%);transform:scaleY(-1);filter:blur(2px)}
+#splash .reflect img{width:100%;position:absolute;bottom:0}
+#splash h1{margin:22px 0 0;font-size:40px;font-weight:800;letter-spacing:.34em;text-indent:.34em;display:flex;position:relative;
+  text-shadow:0 0 18px rgba(255,110,180,.65)}
+#splash h1 span{display:inline-block;opacity:0;animation:spRise .7s cubic-bezier(.3,1.35,.5,1) forwards}
+#splash .hi{margin-top:8px;font-size:15px;color:rgba(255,255,255,.85);opacity:0;animation:spFade .8s 1.5s forwards;position:relative}
+#splash .bar{position:relative;width:160px;height:3px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:16px;overflow:hidden}
+#splash .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#C21FB2,#FF6EB4);box-shadow:0 0 12px #FF6EB4;
+  animation:spLoad var(--splash-ms,4000ms) cubic-bezier(.45,.05,.35,1) forwards}
+#splash .skip{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 16px);font-size:12px;color:rgba(255,255,255,.45);opacity:0;animation:spFade .6s 1.8s forwards}
+@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}
+@keyframes spTrace{to{--a:360deg}}
 @keyframes spSpin{to{transform:rotate(1turn)}}
-@keyframes spPulse{50%{transform:scale(1.12);opacity:.65}}
-@keyframes spBreathe{50%{transform:scale(1.025)}}
-@keyframes spPop{from{opacity:0;transform:scale(.4) rotate(-12deg)}}
-@keyframes spRise{from{opacity:0;transform:translateY(26px) scale(.6);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
-@keyframes spShine{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes spDrift{to{transform:translate(-3%,2%) scale(1.06)}}
+@keyframes spGrid{to{background-position:0 44px,0 44px}}
+@keyframes spPulse{50%{opacity:.6;transform:scale(1.05)}}
+@keyframes spFloatY{50%{translate:0 -8px}}
+@keyframes spTilt{0%,100%{transform:perspective(900px) rotateY(-5deg) rotateX(2deg)}50%{transform:perspective(900px) rotateY(5deg) rotateX(-1deg)}}
+@keyframes spReveal{to{clip-path:inset(0 0 0 0 round 24px)}}
+@keyframes spScan{0%{top:100%;opacity:1}90%{opacity:1}100%{top:0;opacity:0}}
+@keyframes spHolo{0%{background-position:-150% 0}60%,100%{background-position:250% 0}}
+@keyframes spGlitch{0%{opacity:0;transform:translateX(-8px) skewX(4deg);filter:hue-rotate(90deg) saturate(2) brightness(1.4)}35%{opacity:.85;transform:translateX(5px);filter:hue-rotate(-60deg)}60%{opacity:.6;transform:translateX(-2px)}100%{opacity:1;transform:none;filter:none}}
+@keyframes spRise{from{opacity:0;transform:translateY(22px) scale(.6);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 @keyframes spFade{to{opacity:1}}
-@keyframes spChip{to{opacity:1;transform:none}}
 @keyframes spLoad{to{width:100%}}
 @keyframes spFloat{0%{opacity:0;transform:translateY(0) scale(.6)}15%{opacity:.9}100%{opacity:0;transform:translateY(-105vh) translateX(var(--dx)) scale(1.1) rotate(25deg)}}
-@media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important;animation-iteration-count:1!important}}
+@media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important;animation-iteration-count:1!important;animation-delay:0s!important}}
 </style>
 <div id="splash" role="status" aria-label="Nova is waking up">
-  <div class="bg"></div><div class="aur"></div><div class="vig"></div>
-  <div class="face"><div class="glow"></div><div class="ring"></div><div class="pic"><img src="./listen.jpg" alt=""></div></div>
+  <div class="city"></div><div class="aur"></div><div class="floor"></div><div class="vig"></div>
+  <div class="hero">
+    <div class="halo"></div>
+    <div class="in">
+      <img class="p0" src="./listen.jpg" alt=""><img src="./speak.jpg" alt=""><img src="./think.jpg" alt=""><img src="./listen.jpg" alt="">
+      <div class="lines"></div><div class="holo"></div>
+    </div>
+    <div class="frame"></div>
+    <div class="scan"></div>
+    <div class="reflect"><img src="./listen.jpg" alt=""></div>
+  </div>
   <h1><span>N</span><span>O</span><span>V</span><span>A</span></h1>
   <div class="hi" id="spHi">Waking up for you…</div>
-  <div class="feats" id="spFeats"></div>
-  <div class="tag" id="spTag">&nbsp;</div>
   <div class="bar"><i></i></div>
   <div class="skip">Tap to skip</div>
 </div>
@@ -77,36 +101,28 @@
 (() => {
   const sp = document.getElementById("splash");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const MS = still ? 1500 : 3800;
+  const MS = still ? 1500 : 4000;
   sp.style.setProperty("--splash-ms", MS + "ms");
-  // Letters of NOVA rise one by one
-  sp.querySelectorAll("h1 span").forEach((s, i) => s.style.animationDelay = (0.25 + i * 0.12) + "s, " + (1.2 + i * 0.08) + "s");
-  // Greeting with his name and the time of day
+  sp.querySelectorAll("h1 span").forEach((s, i) => s.style.animationDelay = (1.15 + i * 0.11) + "s");
   let name = "Ishan"; try { name = JSON.parse(localStorage.getItem("nova-name")) || name; } catch (_) {}
   const h = new Date().getHours();
   const part = h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-  setTimeout(() => document.getElementById("spHi").textContent = part + ", " + name + " 💗", 700);
-  // Everything she can do, popping in
-  const F = ["💬 Chat", "🎙️ Voice", "🎭 Moods", "🗣️ 4 accents", "📍 Places for your mood", "🧠 Remembers you", "⏰ Reminders", "🌦️ Weather & news", "📳 Feels it too"];
-  const box = document.getElementById("spFeats");
-  F.forEach((f, i) => { const b = document.createElement("b"); b.textContent = f; b.style.animationDelay = (0.8 + i * 0.14) + "s"; box.appendChild(b); });
-  // Little lines from her
-  const T = ["I've missed you, sir.", "Ask me anything, anytime.", "Tell me where you want to go.", "I'll remember what matters to you.", "Ready when you are 💗"];
-  const tag = document.getElementById("spTag"); let ti = 0;
-  const swap = () => { tag.classList.add("swap"); setTimeout(() => { tag.textContent = T[ti++ % T.length]; tag.classList.remove("swap"); }, 350); };
-  setTimeout(swap, 600); const tagTimer = setInterval(swap, 1100);
-  // Floating hearts and sparkles
-  if (!still) for (let i = 0; i < 16; i++) {
+  document.getElementById("spHi").textContent = part + ", " + name + " 💗";
+  // Hologram poses: listen → speak → think → listen, each arriving with a little glitch
+  const imgs = sp.querySelectorAll(".in img");
+  if (!still) [1, 2, 3].forEach(k => setTimeout(() => {
+    const prev = imgs[k - 1];
+    imgs[k].style.zIndex = k; imgs[k].classList.add("on");          // new pose glitches in on top…
+    setTimeout(() => { prev.style.opacity = 0; }, 450);              // …then the old one goes
+  }, 1500 + (k - 1) * 700));
+  if (!still) for (let i = 0; i < 18; i++) {
     const s = document.createElement("span"); s.className = "spk"; s.textContent = ["💗", "✨", "💜", "⭐"][i % 4];
     s.style.left = (Math.random() * 100) + "%"; s.style.setProperty("--dx", (Math.random() * 80 - 40) + "px");
-    s.style.animationDuration = (3 + Math.random() * 3) + "s"; s.style.animationDelay = (Math.random() * 3) + "s";
-    s.style.fontSize = (12 + Math.random() * 12) + "px"; sp.appendChild(s);
+    s.style.animationDuration = (3 + Math.random() * 3) + "s"; s.style.animationDelay = (0.6 + Math.random() * 3) + "s";
+    s.style.fontSize = (11 + Math.random() * 12) + "px"; sp.appendChild(s);
   }
   let gone = false;
-  const done = () => {
-    if (gone) return; gone = true; clearInterval(tagTimer);
-    sp.classList.add("out"); setTimeout(() => sp.remove(), 750);
-  };
+  const done = () => { if (gone) return; gone = true; sp.classList.add("out"); setTimeout(() => sp.remove(), 800); };
   const t0 = Date.now();
   setTimeout(done, MS);
   sp.addEventListener("click", () => { if (Date.now() - t0 > 900) done(); });
@@ -195,6 +211,10 @@
     <label>Your name <input id="setName" type="text" placeholder="Ishan"></label>
     <label>Home city <input id="setCity" type="text" placeholder="Gurgaon"></label>
     <label>Model <input id="setModel" type="text" autocapitalize="off" spellcheck="false"></label>
+    <label>TomTom key <span class="opt">(optional, for live traffic)</span>
+      <input id="setTomTom" type="password" placeholder="Leave empty to use usual-traffic estimates" autocapitalize="off" spellcheck="false">
+    </label>
+    <p class="hint">Free at <a href="https://developer.tomtom.com/" target="_blank" rel="noopener">developer.tomtom.com</a> (2,500 routes a day). Saved only on this phone.</p>
     <div class="sheet-row">
       <button type="button" class="ghost" id="clearMem">Clear memory</button>
       <button type="submit" class="primary">Save</button>
@@ -205,6 +225,7 @@
 <script src="./brain.js"></script>
 <script src="./mood.js"></script>
 <script src="./voice.js"></script>
+<script src="./trip.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

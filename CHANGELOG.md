@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.6.0](updates/v1.6.0.md) | 11 Dec 2026 | When to leave with ETA and traffic in a floating map, precise GPS start, photo cards for places, full-length launch reveal, smoother replies |
 | [1.5.0](updates/v1.5.0.md) | 11 Dec 2026 | Animated launch screen: glowing portrait, greeting by name, all her features, hearts and sparkles |
 | [1.4.0](updates/v1.4.0.md) | 11 Dec 2026 | GPS place suggestions matched to Nova's mood; happy and angry vibrations (Android, and iPhone up to iOS 26.4) |
 | [1.3.0](updates/v1.3.0.md) | 11 Dec 2026 | Smoother animations everywhere; suggestions, saved chat, replay/copy, thumb-friendly buttons |

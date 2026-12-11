@@ -169,8 +169,11 @@ on("nova_reply", d => {
   if (d.heard) { addMsg("u", d.heard); $("heard").textContent = "You: " + d.heard; }
   NovaMood.fromReply(d.mood_tag);
   if (MOOD_BUZZ[NovaMood.current()]) buzz(MOOD_BUZZ[NovaMood.current()]);
-  addMsg("n", d.text, d.sources || [], d.map_url);
+  addMsg("n", d.text, d.sources || [], d.map_url, { chips: d.chips, trip: d.trip, cards: d.cards });
   showCaption(d.text, d.sources || [], d.map_url);
+  if (d.cards && d.cards.length) $("vlinks").prepend(placeCards(d.cards, "voice"));
+  else if (d.chips && d.chips.length) $("vlinks").prepend(quickChips(d.chips, "voice"));
+  if (d.trip && window.NovaTrip) NovaTrip.open(d.trip);
   const bye = d.mood === "bye";
   const talk = origin === "voice" || speakReplies;
   if (talk) {
@@ -217,9 +220,9 @@ function linkList(sources, mapUrl) {
   });
   return frag;
 }
-function mapChip(url) {
+function mapChip(url, label) {
   const a = document.createElement("a"); a.className = "chip map"; a.href = url; a.target = "_blank"; a.rel = "noopener";
-  a.textContent = "🗺 Open in Google Maps"; return a;
+  a.textContent = label || "🗺 Open in Google Maps"; return a;
 }
 // Chat history is kept on this device, so Nova remembers the conversation after a reload.
 const HISTORY_MAX = 60;
@@ -236,10 +239,25 @@ function addMsg(who, text, sources = [], mapUrl = null, opts = {}) {
     const em = document.createElement("span"); em.className = "me"; em.textContent = emoji;
     nm.appendChild(em); d.appendChild(nm);
   }
-  d.appendChild(document.createTextNode(text));
+  if (who === "n" && !opts.still && !opts.welcome && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // New replies flow in word by word, like she's saying them
+    const words = text.split(/(\s+)/); let i = 0;
+    const step = Math.max(10, Math.min(35, 1400 / Math.max(1, words.length / 2)));
+    words.forEach(w => {
+      if (/^\s*$/.test(w)) { d.appendChild(document.createTextNode(w)); return; }
+      const sp = document.createElement("span"); sp.className = "w"; sp.textContent = w; sp.style.animationDelay = (i++ * step) + "ms"; d.appendChild(sp);
+    });
+  } else d.appendChild(document.createTextNode(text));
   const links = linkList(sources);
   if (links.childNodes.length) { const s = document.createElement("div"); s.className = "src"; s.appendChild(links); d.appendChild(s); }
-  if (mapUrl) d.appendChild(mapChip(mapUrl));
+  if (opts.trip) {
+    const r = document.createElement("button"); r.type = "button"; r.className = "chip map"; r.textContent = "🗺️ Show route & traffic";
+    r.onclick = () => { buzz(); window.NovaTrip && NovaTrip.open(opts.trip); };
+    d.appendChild(r);
+    d.appendChild(mapChip(opts.trip.gmaps, "🧭 Directions in Google Maps"));
+  } else if (mapUrl) d.appendChild(mapChip(mapUrl));
+  if (opts.cards && opts.cards.length) d.appendChild(placeCards(opts.cards, "chat"));
+  else if (opts.chips && opts.chips.length) d.appendChild(quickChips(opts.chips, "chat"));
   if (who === "n" && !opts.welcome) {
     const acts = document.createElement("div"); acts.className = "acts";
     const play = document.createElement("button"); play.type = "button"; play.textContent = "🔊 Replay";
@@ -250,7 +268,7 @@ function addMsg(who, text, sources = [], mapUrl = null, opts = {}) {
   }
   const typing = $("typing");
   $("msgs").insertBefore(d, typing && !opts.still ? typing : null);
-  if (!opts.still && !opts.welcome) { history.push({ who, text, sources, mapUrl, emoji }); saveHistory(); }
+  if (!opts.still && !opts.welcome) { history.push({ who, text, sources, mapUrl, emoji, chips: opts.chips, trip: opts.trip, cards: opts.cards }); saveHistory(); }
   if (!opts.still) scrollMsgs();
   paintSuggest();
 }
@@ -260,7 +278,7 @@ function welcome() {
 }
 function restoreHistory() {
   if (!history.length) { welcome(); return; }
-  history.slice(-HISTORY_MAX).forEach(h => addMsg(h.who, h.text, h.sources || [], h.mapUrl, { still: true, emoji: h.emoji }));
+  history.slice(-HISTORY_MAX).forEach(h => addMsg(h.who, h.text, h.sources || [], h.mapUrl, { still: true, emoji: h.emoji, chips: h.chips, trip: h.trip, cards: h.cards }));
   scrollMsgs(true);
 }
 function clearChat() {
@@ -290,6 +308,40 @@ function fillSuggest(box, from) {
     c.onclick = () => { buzz(); if (confirm("Clear this chat? Nova's memories stay.")) clearChat(); };
     box.appendChild(c);
   }
+}
+// Quick replies Nova offers (e.g. "When to leave for …")
+function quickChips(list, from) {
+  const box = document.createElement("div"); box.className = "qchips";
+  list.forEach(c => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = c.label;
+    b.onclick = () => { buzz(); unlockSpeech(); stopSpeaking(); if (from === "voice") $("heard").textContent = "You: " + c.q; ask(c.q, from); };
+    box.appendChild(b);
+  });
+  return box;
+}
+// Swipeable picture cards for suggested places
+const KIND_EMOJI = { park: "🌳", garden: "🌷", viewpoint: "🌄", cafe: "☕", "ice cream": "🍦", restaurant: "🍽️", bar: "🍸", museum: "🏛️",
+  gallery: "🖼️", zoo: "🦁", aquarium: "🐠", "theme park": "🎢", attraction: "✨", mall: "🛍️", monument: "🗿", "sports centre": "🏟️",
+  "fitness centre": "🏋️", water: "🌊", "place of worship": "🛕", fort: "🏰", memorial: "🕊️" };
+function placeCards(cards, from) {
+  const row = document.createElement("div"); row.className = "pcards";
+  cards.forEach((c, i) => {
+    const card = document.createElement("div"); card.className = "pcard"; card.style.animationDelay = (i * 70) + "ms";
+    const pic = document.createElement("a"); pic.className = "pic"; pic.href = c.url; pic.target = "_blank"; pic.rel = "noopener";
+    pic.dataset.emoji = KIND_EMOJI[c.kind] || "📍";
+    if (c.photo) {
+      const img = new Image(); img.alt = c.name; img.loading = "lazy"; img.decoding = "async"; img.referrerPolicy = "no-referrer";
+      img.onload = () => img.classList.add("in"); img.onerror = () => img.remove(); img.src = c.photo;
+      pic.appendChild(img);
+    }
+    const km = document.createElement("span"); km.className = "km"; km.textContent = c.km + " km"; pic.appendChild(km);
+    const nm = document.createElement("b"); nm.textContent = c.name;
+    const kd = document.createElement("small"); kd.textContent = (KIND_EMOJI[c.kind] || "📍") + " " + (c.kind || "place");
+    const go = document.createElement("button"); go.type = "button"; go.textContent = "🚗 When to leave";
+    go.onclick = () => { buzz(); unlockSpeech(); stopSpeaking(); if (from === "voice") $("heard").textContent = "You: " + c.q; ask(c.q, from); };
+    card.append(pic, nm, kd, go); row.appendChild(card);
+  });
+  return row;
 }
 function paintSuggest() {
   const c = $("clearChat"); if (c) c.hidden = !history.length;
@@ -430,7 +482,7 @@ if (window.NovaBrain) {
   $("gearBtn").hidden = false;
   const open = () => {
     const s = B.settings();
-    $("setKey").value = s.key; $("setName").value = s.name; $("setCity").value = s.city; $("setModel").value = s.model;
+    $("setKey").value = s.key; $("setName").value = s.name; $("setCity").value = s.city; $("setModel").value = s.model; $("setTomTom").value = s.tomtom || "";
     sheet.hidden = false;
   };
   $("gearBtn").onclick = open;
@@ -442,6 +494,7 @@ if (window.NovaBrain) {
     B.LS.set("name", $("setName").value.trim() || "Ishan");
     B.LS.set("city", $("setCity").value.trim() || "Gurgaon");
     B.LS.set("model", $("setModel").value.trim() || B.DEFAULT_MODEL);
+    B.LS.set("tomtom-key", $("setTomTom").value.trim());
     sheet.hidden = true;
   });
   $("clearMem").onclick = () => {

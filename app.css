@@ -15,7 +15,8 @@ body.state-speaking{--ring:#D94E7D}
 body.state-bye{--ring:#FF6EB4}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;touch-action:manipulation;
   transition:transform .18s var(--ease),background-color .25s var(--ease),border-color .25s var(--ease),color .25s var(--ease)}
-button:active{transform:scale(.95)}
+button{transition:transform .4s var(--spring),background-color .25s var(--ease),border-color .25s var(--ease),color .25s var(--ease)}
+button:active{transform:scale(.94);transition-duration:.08s}
 a{-webkit-touch-callout:none}
 
 /* ── Portrait stage ─────────────────────────────────────────── */
@@ -115,7 +116,7 @@ body.mode-voice .chat{transform:translateY(-12px)}
 .heard{font-size:12px;font-style:italic;color:#9a77b8;margin-bottom:6px;min-height:1em;transition:opacity .3s}
 .said{font-size:17px;line-height:1.45;color:#F6D6F0;text-shadow:0 1px 6px #000}
 .said.fresh{animation:rise .5s var(--ease)}
-.said .w{opacity:0;animation:word .35s var(--ease) forwards}
+.said .w,.bubble .w{opacity:0;animation:word .35s var(--ease) forwards}
 @keyframes word{from{opacity:0;filter:blur(3px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
@@ -253,3 +254,74 @@ body.mode-voice .mood-picker,body.mode-voice .voice-picker{top:auto;bottom:46px;
 body.mode-voice .voice-picker{right:auto;left:16px;transform-origin:bottom left}
 body.mode-voice .mood-picker{right:16px}
 .moodbar{transition:opacity .3s var(--ease)}
+
+/* ── Floating trip window (route, ETA, when to leave) ─────────────────────── */
+.trip{position:fixed;z-index:60;left:12px;right:12px;top:calc(var(--top-h,70px) + 10px);max-width:420px;margin:0 auto;
+  border-radius:20px;overflow:hidden;background:rgba(18,10,30,.82);border:1px solid rgba(255,110,180,.35);
+  backdrop-filter:blur(18px) saturate(1.3);-webkit-backdrop-filter:blur(18px) saturate(1.3);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04),0 0 30px rgba(194,31,178,.25);
+  opacity:0;transform:translateY(-14px) scale(.96);transition:opacity .35s var(--ease),transform .45s var(--spring);touch-action:none}
+.trip.show{opacity:1;transform:none}
+.trip.gone{pointer-events:none}
+.trip.drag{transition:none;cursor:grabbing}
+.trip-head{display:flex;align-items:center;gap:8px;padding:10px 10px 8px 14px;cursor:grab;position:relative}
+.trip-grip{position:absolute;left:50%;top:4px;width:34px;height:4px;margin-left:-17px;border-radius:4px;background:rgba(255,255,255,.2)}
+.trip-title{flex:1;min-width:0;display:flex;flex-direction:column}
+.trip-title b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trip-title small{font-size:12px;color:#b9a3cf}
+.trip-head button{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:15px;flex:none}
+.trip-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .32s var(--ease)}
+.trip.mini .trip-body{grid-template-rows:0fr}
+.trip-body>*{min-height:0}
+.trip-body{overflow:hidden}
+.trip-map{height:190px;margin:0 10px;border-radius:14px;overflow:hidden;background:#140c22;color:#b9a3cf;font-size:13px;display:grid;place-items:center}
+.trip.mini .trip-map,.trip.mini .trip-bars,.trip.mini .trip-foot,.trip.mini .trip-eta{display:none}
+.trip-eta{padding:10px 14px 2px}
+.trip-big{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.trip-big em{font-style:normal;font-size:15px;font-weight:600;color:#e6d6f5}
+.trip-sub{font-size:13px;font-weight:600;margin-top:2px;transition:color .3s}
+.trip-bars{display:flex;gap:6px;padding:10px 12px 4px;height:96px;align-items:stretch}
+.trip-bars button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;background:none;padding:0;border-radius:10px;color:#cbb8de}
+.trip-bars i{display:block;width:70%;border-radius:6px 6px 3px 3px;opacity:.55;transform-origin:bottom;animation:tripGrow .6s var(--spring) both;transition:opacity .2s}
+.trip-bars .m{font-size:11px;font-weight:700}
+.trip-bars .t{font-size:10px;white-space:nowrap}
+.trip-bars button.on i{opacity:1;box-shadow:0 0 12px currentColor}
+.trip-bars button.on{color:#fff}
+.trip-bars button.best .t::after{content:" ✨"}
+@keyframes tripGrow{from{transform:scaleY(0)}}
+.trip-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 12px}
+.trip-badge{font-size:11px;color:#b9a3cf}
+.trip-badge.live{color:#3DDC97}
+.trip-go{padding:9px 14px;border-radius:999px;background:linear-gradient(90deg,#C21FB2,#FF6EB4);color:#fff;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+.trip-me i{display:block;width:18px;height:18px;border-radius:50%;background:#4DA3FF;border:3px solid #fff;box-shadow:0 0 0 0 rgba(77,163,255,.6);animation:tripPulse 1.8s infinite}
+@keyframes tripPulse{70%{box-shadow:0 0 0 14px rgba(77,163,255,0)}100%{box-shadow:0 0 0 0 rgba(77,163,255,0)}}
+.trip-pin{font-size:24px;line-height:28px;text-align:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));background:none;border:0}
+.trip-line{stroke-dasharray:8 6;animation:tripDash 1.2s linear infinite}
+@keyframes tripDash{to{stroke-dashoffset:-14}}
+.trip .leaflet-control-attribution{background:rgba(0,0,0,.45);color:#999;font-size:9px}
+.trip .leaflet-control-attribution a{color:#bbb}
+/* Quick-reply chips under Nova's messages */
+.qchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;white-space:normal}
+.qchips button{padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(194,31,178,.22);border:1px solid rgba(255,110,180,.45);text-align:left}
+.qchips button:active{transform:scale(.96)}
+.opt{font-weight:400;opacity:.6;font-size:11px}
+.trip-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6)}
+/* Picture cards for place suggestions */
+.pcards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:10px -12px 2px;padding:2px 12px 6px;white-space:normal;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.pcards::-webkit-scrollbar{display:none}
+.pcard{flex:0 0 72%;max-width:230px;scroll-snap-align:start;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,110,180,.22);display:flex;flex-direction:column;animation:pcIn .5s var(--spring) both}
+@keyframes pcIn{from{opacity:0;transform:translateX(24px) scale(.96)}}
+.pcard .pic{position:relative;display:block;aspect-ratio:16/10;background:linear-gradient(135deg,#3a1450,#7B21CA 55%,#D94E7D);overflow:hidden}
+.pcard .pic::before{content:attr(data-emoji);position:absolute;inset:0;display:grid;place-items:center;font-size:40px;opacity:.85}
+.pcard .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.06);transition:opacity .5s var(--ease),transform .9s var(--ease)}
+.pcard .pic img.in{opacity:1;transform:none}
+.pcard .km{position:absolute;right:8px;bottom:8px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.pcard b{font-size:14px;padding:9px 11px 0;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pcard small{font-size:11.5px;color:#b9a3cf;padding:2px 11px 0;text-transform:capitalize}
+.pcard button{margin:9px 10px 10px;padding:8px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:#fff;
+  background:linear-gradient(90deg,rgba(194,31,178,.55),rgba(255,110,180,.55));border:1px solid rgba(255,110,180,.5)}
+.pcard button:active{transform:scale(.96)}
+#vlinks .pcards{margin:8px 0 4px;padding:2px 0 6px}
+.bubble>.chip{display:flex;width:max-content;max-width:100%;margin-top:8px}

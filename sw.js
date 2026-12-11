@@ -1,6 +1,6 @@
 // Lets Chrome install Nova as an app and keeps her pictures cached for fast starts.
-const CACHE = "nova-v6";
-const SHELL = ["./", "./index.html", "./app.css", "./app.js", "./mood.js", "./voice.js", "./brain.js",
+const CACHE = "nova-v8";
+const SHELL = ["./", "./index.html", "./app.css", "./app.js", "./mood.js", "./voice.js", "./trip.js", "./brain.js",
                "./listen.jpg", "./think.jpg", "./speak.jpg", "./bye.jpg", "./icon-192.png", "./chatbg.jpg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})));

@@ -12,6 +12,7 @@ const SEARCH_MODEL  = "groq/compound-mini";   // Groq model with built-in web se
 
 const settings = () => ({
   key:   LS.get("groq-key", ""),
+  tomtom: LS.get("tomtom-key", ""),
   model: LS.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
   name:  LS.get("name", "Ishan"),
   city:  LS.get("city", "Gurgaon"),
@@ -118,13 +119,27 @@ function history() {
 }
 
 // ── GPS: where the phone is right now ────────────────────────────────────
-function getPosition(timeout = 9000) {
+function getPosition(timeout = 9000, precise = false) {
   return new Promise(res => {
     if (!navigator.geolocation) return res(null);
     navigator.geolocation.getCurrentPosition(
       p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
       () => res(null),
-      { enableHighAccuracy: true, timeout, maximumAge: 5 * 60 * 1000 });
+      { enableHighAccuracy: true, timeout, maximumAge: precise ? 0 : 5 * 60 * 1000 });
+  });
+}
+// For routes: a fresh GPS fix, and if it's rough (> 60 m) wait a moment for a sharper one
+async function precisePosition() {
+  if (!navigator.geolocation) return null;
+  return new Promise(res => {
+    let best = null, done = false;
+    const finish = () => { if (done) return; done = true; navigator.geolocation.clearWatch(id); res(best); };
+    const id = navigator.geolocation.watchPosition(p => {
+      const c = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
+      if (!best || c.acc < best.acc) best = c;
+      if (c.acc <= 60) finish();
+    }, () => finish(), { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 });
+    setTimeout(finish, 8000);
   });
 }
 async function gpsAllowed() {
@@ -177,9 +192,39 @@ function tidyPlaces(elements, pos) {
       const tags = e.tags || {};
       const kind = (tags.tourism || tags.leisure || tags.amenity || tags.historic || tags.sport || tags.shop || tags.natural || "").replace(/_/g, " ");
       return { name: tags.name, kind, lat: c.lat, lon: c.lon, d: km(pos, { lat: c.lat, lon: c.lon }),
-               famous: !!(tags.wikipedia || tags.wikidata), rating: tags.stars };
+               famous: !!(tags.wikipedia || tags.wikidata), rating: tags.stars,
+               wp: tags.wikipedia, wd: tags.wikidata, img: tags.image };
     }).filter(p => p.name && !seen.has(p.name) && seen.add(p.name))
       .sort((a, b) => (b.famous - a.famous) || (a.d - b.d)).slice(0, 8);
+}
+
+// ── A photo for each place: Wikipedia, then Wikidata, then Wikimedia Commons near the spot
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+const commonsFile = f => "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(f.replace(/^File:/, "")) + "?width=500";
+async function placePhoto(p) {
+  try {
+    if (p.img && /^https:\/\/.+\.(jpe?g|png|webp)$/i.test(p.img)) return p.img;
+    if (p.img && /^File:/.test(p.img)) return commonsFile(p.img);
+    if (p.wp) {
+      const [lang, ...t] = p.wp.split(":");
+      const d = await (await fetch("https://" + (t.length ? lang : "en") + ".wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent((t.length ? t.join(":") : lang).replace(/ /g, "_")))).json();
+      if (d.thumbnail) return d.thumbnail.source.replace(/\/\d+px-/, "/500px-");
+    }
+    if (p.wd) {
+      const d = await (await fetch("https://www.wikidata.org/w/api.php?action=wbgetclaims&property=P18&format=json&origin=*&entity=" + p.wd)).json();
+      const f = d.claims && d.claims.P18 && d.claims.P18[0].mainsnak.datavalue.value;
+      if (f) return commonsFile(f);
+    }
+    // Photos taken right at the spot
+    const d = await (await fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggsnamespace=6&ggsradius=120&ggslimit=6&prop=imageinfo&iiprop=url|mime&iiurlwidth=500&ggscoord=" + p.lat + "|" + p.lon)).json();
+    const pages = d.query ? Object.values(d.query.pages) : [];
+    // Only photos whose file name mentions the place, so we never show a random picture
+    const words = p.name.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3);
+    const ok = pages.filter(x => words.some(w => x.title.toLowerCase().includes(w)))
+                    .map(x => x.imageinfo && x.imageinfo[0]).filter(i => i && /jpeg|png|webp/.test(i.mime));
+    if (ok.length) return ok[0].thumburl;
+  } catch (_) {}
+  return null;
 }
 
 async function suggestPlaces(command, moodNow) {
@@ -203,13 +248,143 @@ async function suggestPlaces(command, moodNow) {
     const r = await searchAnswer("Best places to visit near " + where + " that feel " + vibe, true,
       "He is in " + where + " right now (from his phone's GPS) and your mood is " + mood + ". Recommend 3 or 4 places that feel " + vibe + ", one sentence each on why. Start directly. Plain speech.");
     return { ...r, map_url };
-  }
+  }   // (no coordinates here, so no leave-time offer)
+  lastTrip = { places: places.slice(0, 6).map(p => ({ name: p.name, lat: p.lat, lon: p.lon })) };
   const list = places.map((p, i) => (i + 1) + ". " + p.name + " (" + p.kind + ", " + p.d.toFixed(1) + " km away)").join("\n");
   const text = await ask(buildPrompt(true),
     "He asked: " + command + "\nHe is in " + where + " right now (from his phone's GPS). Your mood is " + mood +
     ", so pick places that feel " + vibe + ".\nNearby places from the map:\n" + list +
     "\nRecommend the best 3 or 4 for this mood, say roughly how far each is, and why it suits the mood. Start directly, plain speech, no lists.");
-  return { text, sources, map_url };
+  // Offer to work out when to leave, for the places she actually mentioned
+  const said = text.toLowerCase();
+  const picks = places.filter(p => said.includes(p.name.toLowerCase())).concat(places).filter((p, i, a) => a.indexOf(p) === i).slice(0, 3);
+  lastTrip.places.sort((a, b) => (said.includes(b.name.toLowerCase()) - said.includes(a.name.toLowerCase())));
+  awaitingLeave = true;
+  const chips = picks.map(p => ({ label: "🚗 When to leave for " + p.name, q: "When should I leave for " + p.name + "?" }));
+  // Picture cards: the places she mentioned first
+  const shown = places.filter(p => said.includes(p.name.toLowerCase())).concat(places).filter((p, i, a) => a.indexOf(p) === i).slice(0, 5);
+  const photos = await Promise.all(shown.map(p => withTimeout(placePhoto(p), 4500)));
+  const cards = shown.map((p, i) => ({
+    name: p.name, kind: p.kind, km: +p.d.toFixed(1), photo: photos[i],
+    url: "https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lon,
+    q: "When should I leave for " + p.name + "?",
+  }));
+  return { text: text.trim() + " Want me to tell you what time to leave, with the traffic and ETA?", sources: [], map_url, chips, cards };
+}
+
+// ── Trips: when to leave, traffic and ETA ───────────────────────────────
+// Live traffic needs a key (TomTom, free tier). Without one: OSRM road route +
+// a typical-traffic model by hour of day, clearly labelled as an estimate.
+let lastTrip = null;        // places from the last suggestion, with coordinates
+let awaitingLeave = false;  // Nova just asked "want to know when to leave?"
+const LEAVE = ["when should i leave","what time should i leave","when to leave","when do i leave","time to leave","leave for",
+               "eta","traffic to","traffic on the way","how long to get","how long will it take","how long does it take",
+               "how far is","route to","directions to","take me to","get me to","navigate to","when should we leave"];
+const YES = ["yes","yeah","yep","yup","sure","ok","okay","please","haan","han","ha","ya","yes please","sure thing","do it","go ahead","of course","why not"];
+const isYes = q => { const t = q.replace(/[.!?,]+/g, "").trim(); return YES.includes(t) || YES.some(y => t.startsWith(y + " ")); };
+
+// Usual traffic by hour (1 = empty roads). Peaks around 9 am and 6–7 pm.
+const RUSH = [1,1,1,1,1,1.05,1.15,1.3,1.55,1.6,1.45,1.3,1.25,1.25,1.25,1.3,1.4,1.6,1.7,1.6,1.4,1.25,1.15,1.05];
+function usualTraffic(d) {
+  const h = d.getHours() + d.getMinutes() / 60, a = RUSH[Math.floor(h) % 24], b = RUSH[(Math.floor(h) + 1) % 24];
+  const f = a + (b - a) * (h % 1);
+  const weekend = d.getDay() === 0 || d.getDay() === 6;
+  return weekend ? 1 + (f - 1) * 0.55 : f;
+}
+const level = r => r < 1.15 ? "light" : r < 1.4 ? "moderate" : "heavy";
+const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const OFFSETS = [0, 15, 30, 45, 60, 90, 120];   // minutes from now
+
+async function findPlace(name, near) {
+  try {
+    const u = "https://photon.komoot.io/api/?limit=1&lang=en&q=" + encodeURIComponent(name) + (near ? "&lat=" + near.lat + "&lon=" + near.lon : "");
+    const f = (await (await fetch(u)).json()).features[0];
+    if (f) return { name: f.properties.name || name, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+  } catch (_) {}
+  return null;
+}
+function thinLine(pts, max = 300) {
+  if (pts.length <= max) return pts;
+  const step = pts.length / max, out = [];
+  for (let i = 0; i < pts.length; i += step) out.push(pts[Math.floor(i)]);
+  out.push(pts[pts.length - 1]); return out;
+}
+async function routeTomTom(from, to, key) {
+  const base = "https://api.tomtom.com/routing/1/calculateRoute/" + from.lat + "," + from.lon + ":" + to.lat + "," + to.lon +
+               "/json?traffic=true&travelMode=car&routeType=fastest&key=" + encodeURIComponent(key);
+  const now = Date.now();
+  const runs = await Promise.all(OFFSETS.map(async (m, i) => {
+    const dep = new Date(now + m * 60000 + (i ? 0 : 0));
+    const u = base + "&departAt=" + (i ? encodeURIComponent(dep.toISOString().replace(/\.\d+Z$/, "Z")) : "now") + (i ? "" : "&routeRepresentation=polyline");
+    const r = await fetch(u); if (!r.ok) throw Object.assign(new Error("TomTom " + r.status), { status: r.status });
+    const d = (await r.json()).routes[0];
+    return { d, dep };
+  }));
+  const first = runs[0].d;
+  return {
+    km: first.summary.lengthInMeters / 1000,
+    line: thinLine(first.legs[0].points.map(p => [p.latitude, p.longitude])),
+    options: runs.map(({ d, dep }) => {
+      const s = d.summary, mins = Math.round(s.travelTimeInSeconds / 60);
+      const free = s.noTrafficTravelTimeInSeconds || (s.travelTimeInSeconds - (s.trafficDelayInSeconds || 0));
+      return { depart: +dep, mins, arrive: +dep + s.travelTimeInSeconds * 1000, level: level(s.travelTimeInSeconds / Math.max(60, free)) };
+    }),
+    live: true,
+  };
+}
+async function routeEstimate(from, to) {
+  const u = "https://router.project-osrm.org/route/v1/driving/" + from.lon + "," + from.lat + ";" + to.lon + "," + to.lat + "?overview=full&geometries=geojson";
+  const d = (await (await fetch(u)).json()).routes[0];
+  if (!d) throw new Error("no road route");
+  const now = Date.now();
+  return {
+    km: d.distance / 1000,
+    line: thinLine(d.geometry.coordinates.map(([lo, la]) => [la, lo])),
+    options: OFFSETS.map(m => {
+      const dep = new Date(now + m * 60000), f = usualTraffic(dep);
+      const secs = d.duration * f;
+      return { depart: +dep, mins: Math.max(1, Math.round(secs / 60)), arrive: +dep + secs * 1000, level: level(f) };
+    }),
+    live: false,
+  };
+}
+
+async function planTrip(q) {
+  const pos = await precisePosition();
+  let from = pos;
+  if (!from) { const c = await findPlace(recall("city") || settings().city); if (c) from = c; }
+  if (!from) return { text: "I can't tell where you are, sir. Allow location for Nova and ask me again." };
+  // Which place? One from my last list, or whatever he named
+  const known = (lastTrip && lastTrip.places) || [];
+  let to = known.find(p => q.includes(p.name.toLowerCase())) ||
+           known.find(p => p.name.toLowerCase().split(/\s+/).some(w => w.length > 3 && q.includes(w)));
+  if (!to) {
+    const m = q.match(/(?:leave for|get to|traffic to|route to|directions to|take me to|get me to|navigate to|drive to|eta (?:to|for)|how far is|how to reach|reach|go to|way to)\s+(?:the\s+)?(.+)/);
+    const name = m && m[1].replace(/[?.!]+$/, "").replace(/\b(from here|now|today|tonight)\b/g, "").trim();
+    if (name && !/^(there|it|that( place)?)$/.test(name)) to = await findPlace(name, from);
+    else if (known.length) to = known[0];
+  }
+  if (!to) return { text: "Which place do you want to go to, sir? Tell me its name." };
+  let r, note = "";
+  const key = settings().tomtom;
+  if (key) { try { r = await routeTomTom(from, to, key); } catch (e) { note = e.status === 403 || e.status === 401 ? " (Your TomTom key didn't work, so these are estimates.)" : ""; } }
+  if (!r) r = await routeEstimate(from, to);
+  const now = r.options[0];
+  const best = r.options.reduce((a, b) => (b.mins < a.mins - 2 ? b : a), now);
+  const trip = {
+    name: to.name, from: { lat: from.lat, lon: from.lon, acc: from.acc ? Math.round(from.acc) : null }, to: { lat: to.lat, lon: to.lon },
+    km: +r.km.toFixed(1), line: r.line, options: r.options, best: r.options.indexOf(best), live: r.live,
+    gmaps: "https://www.google.com/maps/dir/?api=1&origin=" + from.lat + "," + from.lon + "&destination=" + to.lat + "," + to.lon + "&travelmode=driving",
+  };
+  const facts = "Trip to " + to.name + ", " + trip.km + " km by road. " +
+    "Leave now: about " + now.mins + " min, arrive around " + clock(new Date(now.arrive)) + ", " + now.level + " traffic. " +
+    (best !== now ? "Best time to leave: " + clock(new Date(best.depart)) + ", about " + best.mins + " min with " + best.level + " traffic. " : "Leaving now is the best time; waiting won't help. ") +
+    (trip.km < 1.5 ? "It's close enough to walk, about " + Math.round(trip.km / 5 * 60) + " min on foot. " : "") +
+    (r.live ? "This is live traffic." : "Traffic is estimated from usual patterns for this time of day; Google Maps has the live picture.") + note;
+  const text = await ask(buildPrompt(false),
+    "He asked when to leave and how the traffic looks. Facts:\n" + facts +
+    "\nTell him in 2 or 3 short sentences: when to leave, the ETA and the traffic. Use the times exactly. Mention it's an estimate if it isn't live. Plain speech.");
+  return { text, trip, map_url: trip.gmaps };
 }
 
 // ── Live data that works from a browser ──────────────────────────────────
@@ -277,7 +452,8 @@ let moodNow = "calm";
 async function route(command) {
   const q = command.toLowerCase();
   const area = recall("preferred area") || recall("city") || settings().city;
-  let sources = [], map_url = null, text;
+  let sources = [], map_url = null, text, chips = null, trip = null, cards = null;
+  const offered = awaitingLeave; awaitingLeave = false;
 
   if (has(q, REMIND)) {
     let secs = 0;
@@ -293,6 +469,13 @@ async function route(command) {
       text = "Done sir! Reminding you about " + msg + " in " + (hrs ? hrs + "h" : mins ? mins + " min" : secs + " sec") +
              ". Keep Nova open so I can ping you.";
     } else text = "Couldn't figure out when to remind you sir.";
+  }
+  else if ((offered && isYes(q)) || has(q, LEAVE) || (has(q, ROUTE) && /\b(to|for|reach)\s+\w/.test(q)) ||
+           (lastTrip && /\b(leave|go|reach|get there)\b/.test(q) && lastTrip.places.some(p => q.includes(p.name.toLowerCase())))) {
+    if (offered && isYes(q) && lastTrip && lastTrip.places.length > 1) {
+      text = "Sure! Which one, sir? " + lastTrip.places.slice(0, 3).map(p => p.name).join(", or ") + "?";
+      chips = lastTrip.places.slice(0, 3).map(p => ({ label: "🚗 " + p.name, q: "When should I leave for " + p.name + "?" }));
+    } else ({ text, trip, map_url = null } = await planTrip(q));
   }
   else if (has(q, FORGET)) {
     const key = (await ask("Extract ONLY the topic to forget. Just one key word.", command)).trim().toLowerCase();
@@ -320,7 +503,7 @@ async function route(command) {
     text = await getWeather(m ? m[1].trim() : (recall("city") || settings().city), pos);
   }
   else if (has(q, VISIT)) {
-    ({ text, sources, map_url } = await suggestPlaces(command, moodNow));
+    ({ text, sources, map_url, chips = null, cards = null } = await suggestPlaces(command, moodNow));
   }
   else if (has(q, LOCAL)) {
     const pos = has(q, ["near me", "nearby", "around me", "close by"]) ? await getPosition(7000) : null;
@@ -344,7 +527,7 @@ async function route(command) {
     text = await ask(buildPrompt(needsLong(command)), command, { history: history() });
   }
   const [mood_tag, rest] = splitMood(text);
-  return { text: clean(rest), sources, map_url, mood_tag };
+  return { text: clean(rest), sources, map_url, mood_tag, chips, trip, cards };
 }
 
 async function autoSavePreference(text) {

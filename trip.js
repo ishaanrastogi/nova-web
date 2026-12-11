@@ -75,6 +75,10 @@ async function open(trip) {
   win.querySelector(".trip-badge").classList.toggle("live", !!trip.live);
   // Departure strip: one bar per departure time, taller = longer trip
   const bars = win.querySelector(".trip-bars"); bars.innerHTML = "";
+  const hasRoute = trip.options && trip.options.length;
+  win.querySelector(".trip-eta").hidden = bars.hidden = !hasRoute;
+  win.querySelector(".trip-go").textContent = hasRoute ? "Start in Google Maps ↗" : "Open in Google Maps ↗";
+  if (!hasRoute) win.querySelector(".trip-badge").textContent = "📍 " + trip.km + " km from you";
   const max = Math.max(...trip.options.map(o => o.mins)), min = Math.min(...trip.options.map(o => o.mins));
   trip.options.forEach((o, i) => {
     const b = el("button"); b.type = "button";
@@ -85,7 +89,7 @@ async function open(trip) {
     b.onclick = () => { try { navigator.vibrate && navigator.vibrate(8); } catch (_) {} pick(i); };
     bars.appendChild(b);
   });
-  pick(trip.best);
+  if (hasRoute) pick(trip.best);
   // Map
   try {
     await loadLeaflet();
@@ -98,7 +102,7 @@ async function open(trip) {
     Object.values(layers).forEach(l => l.remove()); layers = {};
     const line = trip.line && trip.line.length ? trip.line : [[trip.from.lat, trip.from.lon], [trip.to.lat, trip.to.lon]];
     layers.glow = L.polyline(line, { color: "#FF6EB4", weight: 10, opacity: .25 }).addTo(map);
-    layers.route = L.polyline(line, { color: COLOR[trip.options[trip.best].level], weight: 4, opacity: .95, className: "trip-line" }).addTo(map);
+    layers.route = L.polyline(line, { color: hasRoute ? COLOR[trip.options[trip.best].level] : "#FF6EB4", weight: 4, opacity: .95, className: "trip-line" }).addTo(map);
     layers.me = L.marker([trip.from.lat, trip.from.lon], { icon: L.divIcon({ className: "trip-me", html: "<i></i>", iconSize: [18, 18] }) }).addTo(map);
     layers.dest = L.marker([trip.to.lat, trip.to.lon], { icon: L.divIcon({ className: "trip-pin", html: "📍", iconSize: [28, 28], iconAnchor: [14, 26] }) }).addTo(map);
     setTimeout(() => { map.invalidateSize(); map.fitBounds(layers.glow.getBounds(), { padding: [24, 24] }); }, 60);

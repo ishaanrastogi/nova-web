@@ -276,6 +276,9 @@ async function suggestPlaces(command, moodNow) {
 // Live traffic needs a key (TomTom, free tier). Without one: OSRM road route +
 // a typical-traffic model by hour of day, clearly labelled as an estimate.
 let lastTrip = null;        // places from the last suggestion, with coordinates
+let lastDest = null;        // the last place we routed to or showed on the map
+const MAPWORDS = ["open map","open the map","open a map","open maps","show me where","show where","on the map","on a map","on map",
+                  "show me the route","show the route","show route","show me the way","map of","map for","where is","where's","locate","pin it","show me on"];
 let awaitingLeave = false;  // Nova just asked "want to know when to leave?"
 const LEAVE = ["when should i leave","what time should i leave","when to leave","when do i leave","time to leave","leave for",
                "eta","traffic to","traffic on the way","how long to get","how long will it take","how long does it take",
@@ -297,9 +300,23 @@ const OFFSETS = [0, 15, 30, 45, 60, 90, 120];   // minutes from now
 
 async function findPlace(name, near) {
   try {
-    const u = "https://photon.komoot.io/api/?limit=1&lang=en&q=" + encodeURIComponent(name) + (near ? "&lat=" + near.lat + "&lon=" + near.lon : "");
-    const f = (await (await fetch(u)).json()).features[0];
-    if (f) return { name: f.properties.name || name, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    // Strong bias to where he is, so "Cyber Hub" means the one near him, not one in another country
+    const u = "https://photon.komoot.io/api/?limit=6&lang=en&q=" + encodeURIComponent(name) +
+              (near ? "&lat=" + near.lat + "&lon=" + near.lon + "&location_bias_scale=0.1&zoom=12" : "");
+    const asPlace = f => ({ name: f.properties.name || name, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+                            town: f.properties.osm_key === "place" });
+    const fs = (await (await fetch(u)).json()).features.map(asPlace);
+    const norm = t => t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    const want = norm(name);
+    const isNear = f => near && km(near, f) < 150;
+    const exact = fs.filter(f => norm(f.name) === want);
+    if (exact.find(isNear)) return exact.find(isNear);
+    // A city or country with exactly that name wins ("Paris" → Paris, not a shop called "Delsey Paris")
+    const g0 = (await (await fetch("https://photon.komoot.io/api/?limit=1&lang=en&q=" + encodeURIComponent(name))).json()).features[0];
+    const g = g0 && asPlace(g0);
+    if (g && g.town && norm(g.name) === want) return g;
+    const good = fs.filter(f => (" " + norm(f.name) + " ").includes(" " + want + " "));
+    return good.find(isNear) || exact[0] || good[0] || g || fs[0] || null;
   } catch (_) {}
   return null;
 }
@@ -359,16 +376,27 @@ async function planTrip(q) {
   let to = known.find(p => q.includes(p.name.toLowerCase())) ||
            known.find(p => p.name.toLowerCase().split(/\s+/).some(w => w.length > 3 && q.includes(w)));
   if (!to) {
-    const m = q.match(/(?:leave for|get to|traffic to|route to|directions to|take me to|get me to|navigate to|drive to|eta (?:to|for)|how far is|how to reach|reach|go to|way to)\s+(?:the\s+)?(.+)/);
-    const name = m && m[1].replace(/[?.!]+$/, "").replace(/\b(from here|now|today|tonight)\b/g, "").trim();
-    if (name && !/^(there|it|that( place)?)$/.test(name)) to = await findPlace(name, from);
-    else if (known.length) to = known[0];
+    const m = q.match(/\b(?:leave for|get to|traffic (?:to|in|near|at|around|on)|route to|directions (?:to|for)|take me to|get me to|navigate to|drive to|eta (?:to|for)|how far is|how to reach|reach|go to|way to|where is|where's|map of|map for|locate|show me|near|around|in|at|to)\s+(?:the\s+)?(.+)/);
+    let name = m && m[1].replace(/[?.!]+$/, "")
+      .replace(/\b(from here|right now|now|today|tonight|please|on (?:the |a )?map|in maps?|the traffic|traffic|for me)\b/g, "").replace(/\s+/g, " ").trim();
+    if (name && /^(there|it|that( place)?|this( place)?|where|here|me|where it is|the way)$/.test(name)) name = null;
+    if (name) to = await findPlace(name, from);
+    if (!to) to = lastDest || known[0] || null;
+    // "how's the traffic?" with no place: around his home city
+    if (!to && has(q, ["traffic", "jam"])) to = await findPlace(recall("city") || settings().city, from);
   }
-  if (!to) return { text: "Which place do you want to go to, sir? Tell me its name." };
+  if (!to) return { text: "Which place should I show you, sir? Tell me its name." };
+  lastDest = to;
   let r, note = "";
   const key = settings().tomtom;
   if (key) { try { r = await routeTomTom(from, to, key); } catch (e) { note = e.status === 403 || e.status === 401 ? " (Your TomTom key didn't work, so these are estimates.)" : ""; } }
-  if (!r) r = await routeEstimate(from, to);
+  if (!r) { try { r = await routeEstimate(from, to); } catch (_) { r = null; } }
+  if (!r) {   // no road route (too far, across water…): still show where it is
+    const trip = { name: to.name, from: { lat: from.lat, lon: from.lon, acc: from.acc ? Math.round(from.acc) : null }, to: { lat: to.lat, lon: to.lon },
+      km: +km(from, to).toFixed(0), line: [], options: [], best: 0, live: false,
+      gmaps: "https://www.google.com/maps/search/?api=1&query=" + to.lat + "," + to.lon };
+    return { text: "Here's " + to.name + " on the map, sir. It's about " + trip.km + " km away, too far for a road route.", trip, map_url: trip.gmaps };
+  }
   const now = r.options[0];
   const best = r.options.reduce((a, b) => (b.mins < a.mins - 2 ? b : a), now);
   const trip = {
@@ -383,6 +411,7 @@ async function planTrip(q) {
     (r.live ? "This is live traffic." : "Traffic is estimated from usual patterns for this time of day; Google Maps has the live picture.") + note;
   const text = await ask(buildPrompt(false),
     "He asked when to leave and how the traffic looks. Facts:\n" + facts +
+    "\nThe route map is already open on his screen; never say you can't show a map." +
     "\nTell him in 2 or 3 short sentences: when to leave, the ETA and the traffic. Use the times exactly. Mention it's an estimate if it isn't live. Plain speech.");
   return { text, trip, map_url: trip.gmaps };
 }
@@ -470,7 +499,7 @@ async function route(command) {
              ". Keep Nova open so I can ping you.";
     } else text = "Couldn't figure out when to remind you sir.";
   }
-  else if ((offered && isYes(q)) || has(q, LEAVE) || (has(q, ROUTE) && /\b(to|for|reach)\s+\w/.test(q)) ||
+  else if ((offered && isYes(q)) || has(q, LEAVE) || has(q, ROUTE) || has(q, MAPWORDS) || /\bmaps?\b/.test(q) ||
            (lastTrip && /\b(leave|go|reach|get there)\b/.test(q) && lastTrip.places.some(p => q.includes(p.name.toLowerCase())))) {
     if (offered && isYes(q) && lastTrip && lastTrip.places.length > 1) {
       text = "Sure! Which one, sir? " + lastTrip.places.slice(0, 3).map(p => p.name).join(", or ") + "?";
@@ -512,10 +541,6 @@ async function route(command) {
                   : mapsSearch(command + " " + area);
     ({ text, sources } = await searchAnswer("Best " + command.replace(/near me|nearby|around me|close by/g, "") + " in " + here + ", top rated", true,
       "List every place with one sentence. Start directly. Plain speech."));
-  }
-  else if (has(q, ROUTE)) {
-    map_url = mapsSearch(command + " " + area);
-    ({ text, sources } = await searchAnswer("Live traffic: " + command + " near " + area, false, "Summarise in 2 sentences."));
   }
   else if (has(q, NEWS)) {
     ({ text, sources } = await searchAnswer("Latest India news: " + command, false, "Summarise the top 3 stories in plain speech."));

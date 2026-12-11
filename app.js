@@ -176,6 +176,12 @@ on("nova_reply", d => {
   showCaption(d.text, d.sources || [], d.map_url);
   if (d.cards && d.cards.length) $("vlinks").prepend(placeCards(d.cards, "voice"));
   else if (d.chips && d.chips.length) $("vlinks").prepend(quickChips(d.chips, "voice"));
+  if (origin === "drive" && window.NovaDrive && NovaDrive.active()) {     // asked by wake word in Drive mode
+    NovaDrive.reply(d.text);
+    if (NovaDrive.isMuted()) { setState("idle"); NovaDrive.replied(); }
+    else say(d.text, () => { setState("idle"); NovaDrive.replied(); });
+    return;
+  }
   if (d.trip && window.NovaTrip) NovaTrip.open(d.trip);
   const bye = d.mood === "bye";
   const talk = origin === "voice" || speakReplies;
@@ -436,6 +442,7 @@ const synth = window.speechSynthesis;
 const unlockSpeech = () => NovaVoice.unlock();
 const stopSpeaking = () => NovaVoice.stop();
 const say = (text, done) => NovaVoice.say(text, done);
+window.novaAsk = (text, from) => ask(text, from);
 
 // ── Speech in ───────────────────────────────────────────────────────────────
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -562,12 +569,13 @@ if (window.NovaBrain) {
       const { text, pages } = await readPdf(file);
       if (text.replace(/\s/g, "").length < 40) msg = "I opened " + file.name + ", sir, but there's no readable text in it. It looks like a scanned image. Try a PDF with selectable text.";
       else {
-        const r = await B.learnFromDocument(file.name, text);
+        const r = await B.learnFromDocument(file.name, text, pages);
         const facts = B.facts();
         msg = r.saved.length
           ? "I read " + file.name + " (" + pages + " page" + (pages > 1 ? "s" : "") + ") and remembered " + r.saved.length + " things about you: " +
-            r.saved.slice(0, 8).map(k => k + " (" + facts[k] + ")").join(", ") + (r.saved.length > 8 ? ", and more" : "") + ". You can see or edit them in ⚙️ → My data."
-          : "I read " + file.name + ", sir, but didn't find anything personal about you in it.";
+            r.saved.slice(0, 8).map(k => k + " (" + facts[k] + ")").join(", ") + (r.saved.length > 8 ? ", and more" : "") +
+            ". I've kept the whole document too, so ask me anything about it. It's in ⚙️ → My data."
+          : "I read " + file.name + " (" + pages + " page" + (pages > 1 ? "s" : "") + ") and kept the whole thing, sir. Ask me anything about it.";
       }
     } catch (e) {
       msg = e && e.status === 401 ? "Groq says your API key isn't valid, sir." : "Sorry sir, I couldn't read that PDF (" + ((e && e.message) || "unknown error") + ").";
@@ -621,6 +629,15 @@ if (window.NovaBrain) {
       v.onchange = () => { const nv = v.value.trim(); if (nv) { B.remember(k, nv); toast("Saved"); } };
       f.append(row(k, v, () => B.forget(k)));
     });
+    // documents
+    const dl = $("dDocs"); dl.innerHTML = "";
+    const dd = B.docs();
+    if (!dd.length) dl.innerHTML = '<div class="empty">No documents yet. Import a PDF (CV, notes, profile) and Nova will know it.</div>';
+    dd.forEach(d => {
+      const t = document.createElement("div"); t.className = "t"; t.textContent = "📄 " + d.name;
+      const sm = document.createElement("small"); sm.textContent = d.pages + " page" + (d.pages > 1 ? "s" : "") + " · " + Math.max(1, Math.round(d.chars / 1000)) + "k characters · added " + new Date(d.added).toLocaleDateString(); t.append(sm);
+      dl.append(row("", t, () => B.deleteDoc(d.id)));
+    });
     // chats
     const conv = B.conversations().length;
     $("dChats").textContent = history.length + " messages in this chat · " + conv + " conversations in Nova's memory";
@@ -658,6 +675,7 @@ if (window.NovaBrain) {
   };
   $("dNotif").onclick = () => { buzz(); Notification.requestPermission().then(paintData); };
   $("dPdf").onclick = () => { buzz(); closeData(); $("pdfIn").click(); };
+  $("dPdf2").onclick = () => { buzz(); closeData(); $("pdfIn").click(); };
   $("dAdd").addEventListener("submit", e => {
     e.preventDefault();
     const k = $("dKey").value.trim(), v = $("dVal").value.trim();
@@ -682,6 +700,7 @@ if (window.NovaBrain) {
   $("dImportBtn").onclick = () => $("dImport").click();
   $("dImport").onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) { e.target.value = ""; closeData(); learnPdf(file); return; }
     try {
       const j = JSON.parse(await file.text());
       if (j.app !== "Nova" || !j.data) throw new Error("not a Nova export");
@@ -707,6 +726,34 @@ if (window.NovaBrain) {
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register(BASE === "./" ? "./sw.js" : "/sw.js").catch(() => {});
 }
+// ── Menu: everything that used to crowd the header ─────────────────────────
+{
+  const ms = $("menuSheet");
+  $("menuMood").append($("moodPicker"));
+  $("menuVoice").append($("voicePicker"));
+  $("menuInstall").append($("installBtn"));
+  const paintMenu = () => {
+    $("mChat").classList.toggle("on", mode === "chat");
+    $("mVoice").classList.toggle("on", mode === "voice");
+    $("mbMode").textContent = mode === "chat" ? "💬" : "🎙️";
+  };
+  const openMenu = () => { paintMenu(); ms.hidden = false; buzz(8); };
+  const closeMenu = () => { ms.hidden = true; };
+  window.closeMenu = closeMenu;
+  $("menuBtn").onclick = openMenu;
+  ms.addEventListener("click", e => { if (e.target === ms) closeMenu(); });
+  $("mChat").onclick = () => { $("modeChat").click(); paintMenu(); setTimeout(closeMenu, 180); };
+  $("mVoice").onclick = () => { $("modeVoice").click(); paintMenu(); setTimeout(closeMenu, 180); };
+  $("mDrive").onclick = () => { closeMenu(); $("driveBtn").click(); };
+  $("mSettings").onclick = () => { closeMenu(); $("gearBtn").click(); };
+  $("mData").onclick = () => { closeMenu(); if (window.openData) window.openData(); };
+  if (!window.NovaBrain) { $("mSettings").hidden = true; $("mData").hidden = true; }
+  // the menu stays open while picking a mood or voice, so you can see what changed
+  ["moodPicker", "voicePicker"].forEach(id => $(id).addEventListener("click", e => e.stopPropagation()));
+  const mo = new MutationObserver(paintMenu); mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  paintMenu();
+}
+
 let installEvt = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBtn").hidden = false; });
 $("installBtn").onclick = async () => {

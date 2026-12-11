@@ -44,6 +44,7 @@ function buildPrompt(long) {
           (long ? "List every item with a description. Never stop early." : "Keep response under 2 sentences.") +
           "\nPlain English only. No markdown, no bullets.";
   p += moodLine() + (VOICE_FLAVOUR[voiceStyle] || "");
+  p += docContext(lastQuery);
   const facts = recallAll();
   if (Object.keys(facts).length)
     p += "\n\nWhat Nova knows about " + s.name + ":\n" + Object.entries(facts).map(([k, v]) => "  - " + k + ": " + v).join("\n");
@@ -656,6 +657,9 @@ async function route(command) {
   else if (has(q, NEWS)) {
     ({ text, sources } = await searchAnswer("Latest India news: " + command, false, "Summarise the top 3 stories in plain speech."));
   }
+  else if ((docContext(q), docContext.asked || docContext.best >= 2)) {   // a question his documents can answer
+    text = await ask(buildPrompt(true), command, { history: history() });
+  }
   else if (has(q, STOCK) || isInternet(q)) {
     ({ text, sources } = await searchAnswer(command, needsLong(command)));
   }
@@ -689,6 +693,7 @@ async function autoRemember(text) {
 
 async function answer(text, mood, voice, current) {
   wantMood = mood || "auto";
+  lastQuery = text || "";
   moodNow = (mood && mood !== "auto") ? mood : (current || "calm");
   voiceStyle = voice || "us";
   const t = text.toLowerCase().trim();
@@ -715,10 +720,35 @@ async function answer(text, mood, voice, current) {
   }
 }
 
+// ── His documents: full text kept on the phone, searched when he asks ──
+const DOC_LIMIT = 400000;            // characters across all documents (localStorage is ~5 MB)
+const docs = () => LS.get("docs", []);
+function saveDoc(name, text, pages) {
+  let list = docs().filter(d => d.name !== name);
+  list.push({ id: Math.random().toString(36).slice(2, 9), name, pages, text: text.slice(0, 200000), added: Date.now() });
+  while (list.reduce((n, d) => n + d.text.length, 0) > DOC_LIMIT && list.length > 1) list.shift();   // drop the oldest
+  try { LS.set("docs", list); } catch (_) { list = list.slice(-1); LS.set("docs", list); }
+}
+let lastQuery = "";
+function docContext(q) {
+  const list = docs(); if (!list.length) return "";
+  const words = (q.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(w => !["the","and","what","who","when","where","which","does","did","have","about","tell","from","with","that","this","your","you","for","are","was","nova","sir","please","know","can"].includes(w));
+  const wantsDocs = /\b(cv|resume|résumé|document|pdf|file|my profile|my notes|i uploaded|my report)\b/.test(q.toLowerCase());
+  const chunks = [];
+  list.forEach(d => { for (let i = 0; i < d.text.length; i += 1200) chunks.push({ name: d.name, i, t: d.text.slice(i, i + 1400) }); });
+  chunks.forEach(c => { const low = c.t.toLowerCase(); c.score = words.reduce((n, w) => n + (low.split(w).length - 1), 0) + (wantsDocs && c.i === 0 ? 3 : 0); });
+  const top = chunks.filter(c => c.score > 0).sort((a, b) => b.score - a.score).slice(0, wantsDocs ? 4 : 3);
+  docContext.best = top.length ? top[0].score : 0; docContext.asked = wantsDocs;
+  if (!top.length) return "";
+  return "\n\nFrom documents he gave you (use them to answer, mention the document when helpful):\n" +
+         top.map(c => "[" + c.name + "] " + c.t).join("\n---\n");
+}
+
 // Read a document he gave Nova and keep the facts about him
-async function learnFromDocument(name, text) {
+async function learnFromDocument(name, text, pages) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length < 40) return { saved: [], note: "empty" };
+  saveDoc(name, clean, pages || 1);
   const parts = [];
   for (let i = 0; i < clean.length && parts.length < 5; i += 9000) parts.push(clean.slice(i, i + 9000));
   const saved = new Set();
@@ -743,6 +773,8 @@ async function learnFromDocument(name, text) {
 
 window.NovaBrain = {
   answer, settings, LS, DEFAULT_MODEL, learnFromDocument,
+  docs: () => docs().map(d => ({ id: d.id, name: d.name, pages: d.pages, chars: d.text.length, added: d.added })),
+  deleteDoc: id => LS.set("docs", docs().filter(d => d.id !== id)),
   facts: recallAll, remember, forget, clock: clockInfo, syncClock, tzOffset,
   reminders: () => reminders().filter(r => !r.done).sort((a, b) => a.at - b.at),
   cancelReminderById: id => { saveReminders(reminders().filter(r => r.id !== id)); armReminders(); },

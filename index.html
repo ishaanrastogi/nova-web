@@ -149,6 +149,10 @@
   <button class="gear" id="gearBtn" aria-label="Settings" hidden>
     <svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
   </button>
+  <button class="menubtn" id="menuBtn" aria-label="Open menu" aria-haspopup="dialog">
+    <span class="mb-mode" id="mbMode">💬</span>
+    <svg viewBox="0 0 24 24"><path d="M4 7h16v2H4zm0 4h16v2H4zm0 4h16v2H4z"/></svg>
+  </button>
   <div class="modes" role="tablist">
     <button class="mode" id="modeChat" role="tab">Chat</button>
     <button class="mode on" id="modeVoice" role="tab">Voice</button>
@@ -205,6 +209,27 @@
 </section>
 
 <!-- Settings (only used when Nova runs in the browser, e.g. on GitHub Pages) -->
+<!-- Menu: talk modes, mood, voice & language, settings -->
+<div class="sheet menu-sheet" id="menuSheet" hidden>
+  <div class="sheet-card menu-card" role="dialog" aria-label="Menu">
+    <div class="grab"></div>
+    <div class="msec"><h4>Talk mode</h4>
+      <div class="mtabs">
+        <button type="button" id="mChat"><span>💬</span><b>Chat</b><small>Type to Nova</small></button>
+        <button type="button" id="mVoice"><span>🎙️</span><b>Voice</b><small>Talk out loud</small></button>
+        <button type="button" id="mDrive"><span>🚗</span><b>Drive</b><small>Map, speed, “hello”</small></button>
+      </div>
+    </div>
+    <div class="msec"><h4>Mood</h4><div id="menuMood"></div></div>
+    <div class="msec"><h4>Voice &amp; language</h4><div id="menuVoice"></div></div>
+    <div class="mlinks">
+      <button type="button" id="mSettings">⚙️ Settings</button>
+      <button type="button" id="mData">🗂️ My data</button>
+      <span id="menuInstall"></span>
+    </div>
+  </div>
+</div>
+
 <div class="sheet" id="sheet" hidden>
   <form class="sheet-card" id="settingsForm" autocomplete="off">
     <div class="grab"></div>
@@ -250,12 +275,16 @@
       <button type="button" class="ghost small" id="dPdf">📄 Teach Nova from a PDF (CV, notes, profile…)</button>
       <p class="hint">Nova also learns by herself when you tell her things like "my sister is Riya" or "I'm vegetarian".</p></section>
 
+    <section class="dsec"><h4>📄 Your documents</h4><div id="dDocs" class="dlist"></div>
+      <button type="button" class="primary small" id="dPdf2">⬆️ Import a PDF</button>
+      <p class="hint">Nova keeps the full text on this phone and answers questions from it ("what was my GPA?", "summarise my CV"). Facts about you also go into her memory.</p></section>
+
     <section class="dsec"><h4>💬 Chats</h4><div id="dChats" class="dstat"></div>
       <button type="button" class="ghost small" id="dClearChats">Delete chat history</button></section>
 
     <section class="dsec"><h4>📦 Your data</h4>
-      <div class="sheet-row"><button type="button" class="primary" id="dExport">⬇️ Export all (JSON)</button><button type="button" class="ghost" id="dImportBtn">⬆️ Import</button></div>
-      <input type="file" id="dImport" accept="application/json,.json" hidden>
+      <div class="sheet-row"><button type="button" class="primary" id="dExport">⬇️ Export all (JSON)</button><button type="button" class="ghost" id="dImportBtn">⬆️ Import (PDF or backup)</button></div>
+      <input type="file" id="dImport" accept="application/pdf,.pdf,application/json,.json" hidden>
       <button type="button" class="danger" id="dWipe">🗑️ Delete everything</button>
       <p class="hint">Export leaves out your API keys. Delete everything removes memories, reminders, chats and settings from this phone.</p></section>
   </div>

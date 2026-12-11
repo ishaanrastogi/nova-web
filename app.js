@@ -138,6 +138,8 @@ const on = (ev, fn) => { handlers[ev] = fn; };
 let send;
 if (window.NovaBrain) {
   NovaBrain.onReminder = text => handlers.reminder && handlers.reminder({ text });
+  setTimeout(() => NovaBrain.armReminders(), 1500);           // fire anything due, catch up on missed ones
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) NovaBrain.armReminders(); });
   send = (ev, data) => {
     NovaBrain.answer(data.text, data.mood, data.voice, data.current)
       .catch(e => ({ text: "Sorry sir, something went wrong: " + e.message, sources: [], map_url: null, mood: "speak" }))
@@ -169,7 +171,8 @@ on("nova_reply", d => {
   if (d.heard) { addMsg("u", d.heard); $("heard").textContent = "You: " + d.heard; }
   NovaMood.fromReply(d.mood_tag);
   if (MOOD_BUZZ[NovaMood.current()]) buzz(MOOD_BUZZ[NovaMood.current()]);
-  addMsg("n", d.text, d.sources || [], d.map_url, { chips: d.chips, trip: d.trip, cards: d.cards });
+  addMsg("n", d.text, d.sources || [], d.map_url, { chips: d.chips, trip: d.trip, cards: d.cards, reminder: d.reminder });
+  if (d.learned && d.learned.length) setTimeout(() => toast("💭 I'll remember your " + d.learned.join(", ")), 900);
   showCaption(d.text, d.sources || [], d.map_url);
   if (d.cards && d.cards.length) $("vlinks").prepend(placeCards(d.cards, "voice"));
   else if (d.chips && d.chips.length) $("vlinks").prepend(quickChips(d.chips, "voice"));
@@ -202,7 +205,12 @@ on("reminder", d => {
   $("msgs").appendChild(div); scrollMsgs();
   if (mode === "voice") toast("⏰ " + d.text, 8000);
   buzz([60, 80, 60]);
-  if ("Notification" in window && Notification.permission === "granted") new Notification("Nova", { body: d.text });
+  if ("Notification" in window && Notification.permission === "granted") {
+    const opts = { body: d.text, icon: BASE + "icon-192.png", badge: BASE + "icon-192.png", tag: "nova-" + Date.now(), vibrate: [120, 60, 120] };
+    navigator.serviceWorker && navigator.serviceWorker.ready
+      ? navigator.serviceWorker.ready.then(r => r.showNotification("⏰ Nova", opts)).catch(() => new Notification("⏰ Nova", opts))
+      : new Notification("⏰ Nova", opts);
+  }
   say(d.text);
 });
 
@@ -256,6 +264,7 @@ function addMsg(who, text, sources = [], mapUrl = null, opts = {}) {
     d.appendChild(r);
     d.appendChild(mapChip(opts.trip.gmaps, "🧭 Directions in Google Maps"));
   } else if (mapUrl) d.appendChild(mapChip(mapUrl));
+  if (opts.reminder) d.appendChild(reminderCard(opts.reminder));
   if (opts.cards && opts.cards.length) d.appendChild(placeCards(opts.cards, "chat"));
   else if (opts.chips && opts.chips.length) d.appendChild(quickChips(opts.chips, "chat"));
   if (who === "n" && !opts.welcome) {
@@ -268,7 +277,7 @@ function addMsg(who, text, sources = [], mapUrl = null, opts = {}) {
   }
   const typing = $("typing");
   $("msgs").insertBefore(d, typing && !opts.still ? typing : null);
-  if (!opts.still && !opts.welcome) { history.push({ who, text, sources, mapUrl, emoji, chips: opts.chips, trip: opts.trip, cards: opts.cards }); saveHistory(); }
+  if (!opts.still && !opts.welcome) { history.push({ who, text, sources, mapUrl, emoji, chips: opts.chips, trip: opts.trip, cards: opts.cards, reminder: opts.reminder }); saveHistory(); }
   if (!opts.still) scrollMsgs();
   paintSuggest();
 }
@@ -278,7 +287,7 @@ function welcome() {
 }
 function restoreHistory() {
   if (!history.length) { welcome(); return; }
-  history.slice(-HISTORY_MAX).forEach(h => addMsg(h.who, h.text, h.sources || [], h.mapUrl, { still: true, emoji: h.emoji, chips: h.chips, trip: h.trip, cards: h.cards }));
+  history.slice(-HISTORY_MAX).forEach(h => addMsg(h.who, h.text, h.sources || [], h.mapUrl, { still: true, emoji: h.emoji, chips: h.chips, trip: h.trip, cards: h.cards, reminder: h.reminder }));
   scrollMsgs(true);
 }
 function clearChat() {
@@ -308,6 +317,29 @@ function fillSuggest(box, from) {
     c.onclick = () => { buzz(); if (confirm("Clear this chat? Nova's memories stay.")) clearChat(); };
     box.appendChild(c);
   }
+}
+// Reminder card: when, add to calendar, phone alerts, cancel
+function downloadIcs(r) {
+  const blob = new Blob([r.ics], { type: "text/calendar" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "nova-reminder.ics";
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function reminderCard(r) {
+  const c = document.createElement("div"); c.className = "remcard";
+  const t = document.createElement("div"); t.className = "rt"; t.textContent = "⏰ " + r.text;
+  const w = document.createElement("div"); w.className = "rw";
+  w.textContent = window.NovaBrain ? NovaBrain.whenText(r.at, r.tz) + " · " + r.tz.replace(/_/g, " ") : new Date(r.at).toLocaleString();
+  const row = document.createElement("div"); row.className = "rb";
+  const cal = document.createElement("button"); cal.type = "button"; cal.textContent = "📅 Add to calendar";
+  cal.onclick = () => { buzz(); downloadIcs(r); };
+  const g = document.createElement("a"); g.href = r.google; g.target = "_blank"; g.rel = "noopener"; g.textContent = "Google Calendar ↗";
+  const push = document.createElement("button"); push.type = "button";
+  push.textContent = r.pushed ? "📲 Phone alert set" : "📲 Get phone alerts"; if (r.pushed) push.className = "on";
+  push.onclick = () => { buzz(); if (!r.pushed) openData("dNtfy"); };
+  const x = document.createElement("button"); x.type = "button"; x.textContent = "✕ Cancel";
+  x.onclick = () => { buzz(); NovaBrain.cancelReminderById(r.id); c.style.opacity = .45; x.disabled = cal.disabled = true; x.textContent = "Cancelled"; };
+  row.append(cal, g, push, x); c.append(t, w, row);
+  return c;
 }
 // Quick replies Nova offers (e.g. "When to leave for …")
 function quickChips(list, from) {
@@ -497,6 +529,122 @@ if (window.NovaBrain) {
     B.LS.set("tomtom-key", $("setTomTom").value.trim());
     sheet.hidden = true;
   });
+  // ── My data ──
+  const ds = $("dataSheet");
+  const esc = t => String(t);
+  let clockTimer = null;
+  function paintClock() {
+    const c = B.clock();
+    const now = new Date().toLocaleTimeString("en-IN", { timeZone: c.tz, hour: "numeric", minute: "2-digit", second: "2-digit" });
+    const off = B.tzOffset(c.tz), sign = off < 0 ? "−" : "+", h = Math.floor(Math.abs(off) / 60), m = Math.abs(off) % 60;
+    $("dClock").innerHTML = "";
+    $("dClock").append(now);
+    const sm = document.createElement("small");
+    sm.textContent = c.tz.replace(/_/g, " ") + " (UTC" + sign + h + (m ? ":" + String(m).padStart(2, "0") : "") + ")" + (c.place ? " · " + c.place + " via GPS" : " · from this phone");
+    $("dClock").append(sm);
+  }
+  function row(kText, vNode, onDel) {
+    const r = document.createElement("div"); r.className = "drow";
+    const k = document.createElement("span"); k.className = "k"; k.textContent = kText;
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "✕"; del.setAttribute("aria-label", "Delete");
+    del.onclick = () => { buzz(); r.classList.add("out"); setTimeout(() => { onDel(); paintData(); }, 280); };
+    if (kText) r.append(k); r.append(vNode, del); return r;
+  }
+  function paintData() {
+    paintClock();
+    // reminders
+    const rem = $("dRem"); rem.innerHTML = "";
+    const list = B.reminders();
+    if (!list.length) rem.innerHTML = '<div class="empty">No reminders yet. Try "remind me at 7 pm to call mom".</div>';
+    list.forEach(r => {
+      const t = document.createElement("div"); t.className = "t"; t.textContent = r.text;
+      const sm = document.createElement("small"); sm.textContent = B.whenText(r.at, r.tz) + (r.pushed ? " · 📲 phone alert" : ""); t.append(sm);
+      rem.append(row("", t, () => B.cancelReminderById(r.id)));
+    });
+    // facts
+    const f = $("dFacts"); f.innerHTML = "";
+    const facts = B.facts(), keys = Object.keys(facts);
+    if (!keys.length) f.innerHTML = '<div class="empty">Nothing yet. Tell Nova about yourself and she\'ll remember.</div>';
+    keys.forEach(k => {
+      const v = document.createElement("input"); v.className = "v"; v.value = esc(facts[k]); v.setAttribute("aria-label", k);
+      v.onchange = () => { const nv = v.value.trim(); if (nv) { B.remember(k, nv); toast("Saved"); } };
+      f.append(row(k, v, () => B.forget(k)));
+    });
+    // chats
+    const conv = B.conversations().length;
+    $("dChats").textContent = history.length + " messages in this chat · " + conv + " conversations in Nova's memory";
+    // ntfy
+    const topic = B.ntfy.topic();
+    $("dNtfy").textContent = topic ? "📲 Phone alerts: ON (tap to turn off)" : "📲 Turn on phone alerts";
+    $("dNtfy").classList.toggle("primary", !!topic);
+    $("dNtfyLink").hidden = !topic;
+    if (topic) $("dNtfyLink").href = "https://ntfy.sh/" + topic;
+    const np = "Notification" in window ? Notification.permission : "unsupported";
+    $("dNotif").textContent = np === "granted" ? "🔔 Notifications allowed" : np === "denied" ? "🔕 Notifications blocked in browser settings" : np === "unsupported" ? "🔔 Add Nova to Home Screen for notifications" : "🔔 Allow notifications while Nova is open";
+    $("dNotif").disabled = np !== "default";
+  }
+  function openData(focusId) {
+    sheet.hidden = true; paintData(); ds.hidden = false;
+    clearInterval(clockTimer); clockTimer = setInterval(paintClock, 1000);
+    if (focusId) setTimeout(() => $(focusId).scrollIntoView({ behavior: "smooth", block: "center" }), 350);
+  }
+  window.openData = openData;
+  const closeData = () => { ds.hidden = true; clearInterval(clockTimer); };
+  $("openData").onclick = () => { buzz(); openData(); };
+  $("dataClose").onclick = closeData;
+  ds.addEventListener("click", e => { if (e.target === ds) closeData(); });
+  $("dSyncClock").onclick = async () => { buzz(); $("dSyncClock").textContent = "Finding you…"; await B.syncClock(); $("dSyncClock").textContent = "📍 Update from GPS"; paintClock(); };
+  $("dNtfy").onclick = () => {
+    buzz();
+    if (B.ntfy.topic()) { if (confirm("Turn off phone alerts? Reminders already sent may still arrive.")) B.ntfy.set(""); }
+    else {
+      const rnd = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+      B.ntfy.set("nova-" + rnd);
+      toast("Now open the ntfy app and subscribe to your topic", 4000);
+      setTimeout(() => window.open("https://ntfy.sh/nova-" + rnd, "_blank"), 600);
+    }
+    paintData();
+  };
+  $("dNotif").onclick = () => { buzz(); Notification.requestPermission().then(paintData); };
+  $("dAdd").addEventListener("submit", e => {
+    e.preventDefault();
+    const k = $("dKey").value.trim(), v = $("dVal").value.trim();
+    if (!k || !v) return;
+    B.remember(k, v); $("dKey").value = $("dVal").value = ""; buzz(); toast("💭 Remembered " + k); paintData();
+  });
+  $("dClearChats").onclick = () => { if (confirm("Delete all chat history on this phone? Memories stay.")) { B.clearConversations(); clearChat(); paintData(); } };
+  $("dExport").onclick = () => {
+    buzz();
+    const out = { app: "Nova", exported: new Date().toISOString(), data: {} };
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith("nova-") || /key$/.test(k)) continue;           // never export API keys
+      try { out.data[k] = JSON.parse(localStorage.getItem(k)); } catch (_) { out.data[k] = localStorage.getItem(k); }
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
+    a.download = "nova-data-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast("Exported");
+  };
+  $("dImportBtn").onclick = () => $("dImport").click();
+  $("dImport").onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const j = JSON.parse(await file.text());
+      if (j.app !== "Nova" || !j.data) throw new Error("not a Nova export");
+      if (!confirm("Replace Nova's data on this phone with this file?")) return;
+      Object.entries(j.data).forEach(([k, v]) => { if (k.startsWith("nova-") && !/key$/.test(k)) localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); });
+      toast("Imported. Reloading…"); setTimeout(() => location.reload(), 900);
+    } catch (err) { toast("That file isn't a Nova export"); }
+    e.target.value = "";
+  };
+  $("dWipe").onclick = () => {
+    if (!confirm("Delete EVERYTHING Nova has on this phone: memories, reminders, chats, settings and keys?")) return;
+    if (!confirm("Really? This can't be undone.")) return;
+    Object.keys(localStorage).filter(k => k.startsWith("nova-")).forEach(k => localStorage.removeItem(k));
+    toast("All data deleted"); setTimeout(() => location.reload(), 900);
+  };
   $("clearMem").onclick = () => {
     if (confirm("Forget everything Nova has remembered on this phone?")) { B.clearMemory(); $("clearMem").textContent = "Memory cleared"; }
   };

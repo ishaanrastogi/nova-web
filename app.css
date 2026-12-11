@@ -334,3 +334,45 @@ body.mode-chat .msgs{padding-top:62px}
 .brand{min-width:0}
 .title{white-space:nowrap}
 @media (max-width:400px){.title{letter-spacing:2px;font-size:16px}}
+/* ── My data ─────────────────────────────────────────────────────────────── */
+.datab{display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:12px 14px;border-radius:14px;
+  background:linear-gradient(90deg,rgba(194,31,178,.18),rgba(123,33,202,.12));border:1px solid rgba(255,110,180,.35);color:#FFD0EC;font-size:15px;font-weight:600}
+.datab span{font-size:22px;opacity:.7}
+.data-card{gap:14px}
+.dhead{display:flex;align-items:center;justify-content:space-between}
+.dclose{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.07)}
+.dsec{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid var(--line);
+  animation:pop .45s var(--spring) both}
+.dsec:nth-of-type(2){animation-delay:.04s}.dsec:nth-of-type(3){animation-delay:.08s}.dsec:nth-of-type(4){animation-delay:.12s}.dsec:nth-of-type(5){animation-delay:.16s}
+.dsec h4{font-size:14px;color:#FFD0EC;font-weight:700}
+.dsub{display:flex;flex-direction:column;gap:10px;padding-top:6px;border-top:1px solid var(--line)}
+.dsub b{font-size:13px;color:#e6d6f5}
+.dsec .hint{margin-top:0}
+.dclock{font-size:28px;font-weight:800;letter-spacing:-.02em;color:#fff}
+.dclock small{display:block;font-size:12px;font-weight:500;color:#b9a3cf;letter-spacing:0}
+.dlist{display:flex;flex-direction:column;gap:8px}
+.dlist .empty{font-size:13px;color:#7a5a96}
+.drow{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:12px;background:#0a0a16;border:1px solid var(--line);animation:pop .35s var(--spring) both}
+.drow .k{font-size:11px;color:#b98ad8;text-transform:capitalize;flex:0 0 32%;overflow:hidden;text-overflow:ellipsis}
+.drow .v{flex:1;min-width:0;font-size:14px;color:var(--lav);background:none;border:0;outline:none;padding:2px 0;border-bottom:1px dashed transparent}
+.drow .v:focus{border-bottom-color:#7a3a90}
+.drow .t{flex:1;min-width:0;font-size:14px}
+.drow .t small{display:block;color:#b9a3cf;font-size:12px}
+.drow button{flex:none;width:32px;height:32px;border-radius:50%;background:rgba(255,77,109,.12);color:#FF8DA4;font-size:13px}
+.drow.out{animation:dOut .3s var(--ease) forwards}
+@keyframes dOut{to{opacity:0;transform:translateX(30px);height:0;padding:0;margin:-4px 0}}
+.dadd{display:flex;gap:8px}
+.dadd input{flex:1;min-width:0;padding:10px 11px!important;font-size:15px!important}
+.dadd button{padding:0 14px;border-radius:12px}
+.dstat{font-size:13px;color:#b9a3cf}
+.small{min-height:42px;padding:10px 12px;border-radius:12px;font-size:14px}
+.btnlink{display:flex;align-items:center;justify-content:center;text-decoration:none;flex:1}
+.danger{min-height:46px;border-radius:14px;background:rgba(255,77,109,.12);border:1px solid rgba(255,77,109,.5);color:#FF8DA4;font-size:15px;font-weight:600}
+/* Reminder card in chat */
+.remcard{margin-top:10px;padding:12px;border-radius:14px;background:linear-gradient(135deg,rgba(194,31,178,.18),rgba(123,33,202,.14));border:1px solid rgba(255,110,180,.35);white-space:normal}
+.remcard .rt{font-weight:700;font-size:15px}
+.remcard .rw{font-size:12.5px;color:#e6c8f2;margin-top:2px}
+.remcard .rb{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.remcard .rb a,.remcard .rb button{padding:7px 11px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);text-decoration:none}
+.remcard .rb .on{background:rgba(61,220,151,.18);border-color:rgba(61,220,151,.5)}
+.data-card [hidden]{display:none!important}

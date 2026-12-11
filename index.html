@@ -215,11 +215,44 @@
       <input id="setTomTom" type="password" placeholder="Leave empty to use usual-traffic estimates" autocapitalize="off" spellcheck="false">
     </label>
     <p class="hint">Free at <a href="https://developer.tomtom.com/" target="_blank" rel="noopener">developer.tomtom.com</a> (2,500 routes a day). Saved only on this phone.</p>
+    <button type="button" class="datab" id="openData">🗂️ My data, memories &amp; reminders <span>›</span></button>
     <div class="sheet-row">
       <button type="button" class="ghost" id="clearMem">Clear memory</button>
       <button type="submit" class="primary">Save</button>
     </div>
   </form>
+</div>
+
+<!-- My data: everything Nova keeps on this phone -->
+<div class="sheet" id="dataSheet" hidden>
+  <div class="sheet-card data-card">
+    <div class="grab"></div>
+    <div class="dhead"><div class="sheet-title">MY DATA</div><button type="button" class="dclose" id="dataClose" aria-label="Close">✕</button></div>
+    <p class="hint">Everything here lives only on this phone. Nova never uploads it anywhere except to answer you.</p>
+
+    <section class="dsec"><h4>🕒 Your clock</h4><div id="dClock" class="dclock"></div>
+      <button type="button" class="ghost small" id="dSyncClock">📍 Update from GPS</button></section>
+
+    <section class="dsec"><h4>⏰ Reminders</h4><div id="dRem" class="dlist"></div>
+      <div class="dsub"><b>Get reminders when Nova is closed</b>
+        <p class="hint">Every reminder has 📅 <em>Add to calendar</em>, which always works. For a push to your phone, turn on alerts below and install the free <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> app (iPhone &amp; Android, no account). Reminder text passes through ntfy.sh; your topic is a secret random name.</p>
+        <div class="sheet-row"><button type="button" class="ghost small" id="dNtfy"></button><a class="ghost small btnlink" id="dNtfyLink" target="_blank" rel="noopener">Open in ntfy ↗</a></div>
+        <button type="button" class="ghost small" id="dNotif">🔔 Allow notifications while Nova is open</button>
+      </div></section>
+
+    <section class="dsec"><h4>💭 What Nova remembers</h4><div id="dFacts" class="dlist"></div>
+      <form class="dadd" id="dAdd"><input id="dKey" placeholder="e.g. birthday" autocomplete="off"><input id="dVal" placeholder="e.g. 14 March" autocomplete="off"><button class="primary">Add</button></form>
+      <p class="hint">Nova also learns by herself when you tell her things like "my sister is Riya" or "I'm vegetarian".</p></section>
+
+    <section class="dsec"><h4>💬 Chats</h4><div id="dChats" class="dstat"></div>
+      <button type="button" class="ghost small" id="dClearChats">Delete chat history</button></section>
+
+    <section class="dsec"><h4>📦 Your data</h4>
+      <div class="sheet-row"><button type="button" class="primary" id="dExport">⬇️ Export all (JSON)</button><button type="button" class="ghost" id="dImportBtn">⬆️ Import</button></div>
+      <input type="file" id="dImport" accept="application/json,.json" hidden>
+      <button type="button" class="danger" id="dWipe">🗑️ Delete everything</button>
+      <p class="hint">Export leaves out your API keys. Delete everything removes memories, reminders, chats and settings from this phone.</p></section>
+  </div>
 </div>
 
 <script src="./brain.js"></script>

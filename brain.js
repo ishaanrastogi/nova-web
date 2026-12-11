@@ -272,6 +272,127 @@ async function suggestPlaces(command, moodNow) {
   return { text: text.trim() + " Want me to tell you what time to leave, with the traffic and ETA?", sources: [], map_url, chips, cards };
 }
 
+// ── Personal clock: his time zone, from GPS when allowed ─────────────────
+const deviceTZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+function clockInfo() { return LS.get("clock", null) || { tz: deviceTZ(), place: null, from: "device" }; }
+async function syncClock() {        // where is he, and what time zone is that?
+  const pos = await getPosition(6000);
+  if (!pos) return clockInfo();
+  try {
+    const d = await (await fetch("https://api.open-meteo.com/v1/forecast?forecast_days=1&timezone=auto&latitude=" + pos.lat + "&longitude=" + pos.lon)).json();
+    const c = { tz: d.timezone || deviceTZ(), place: await placeName(pos.lat, pos.lon), from: "gps", at: Date.now() };
+    LS.set("clock", c); return c;
+  } catch (_) { return clockInfo(); }
+}
+// Offset (minutes) of a time zone at a given moment, e.g. Asia/Kolkata → +330
+function tzOffset(tz, at = Date.now()) {
+  const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const p = Object.fromEntries(f.formatToParts(new Date(at)).map(x => [x.type, x.value]));
+  return (Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(at / 1000) * 1000) / 60000;
+}
+// "2026-12-11T19:30" in his zone → timestamp
+function wallToMs(wall, tz) {
+  const [d, t = "00:00"] = wall.split("T"); const [y, mo, da] = d.split("-").map(Number); const [h, mi] = t.split(":").map(Number);
+  const guess = Date.UTC(y, mo - 1, da, h, mi);
+  return guess - tzOffset(tz, guess) * 60000;
+}
+const fmtIn = (ms, tz, opts) => new Date(ms).toLocaleString("en-IN", { timeZone: tz, ...opts });
+const whenText = (ms, tz) => {
+  const day = fmtIn(ms, tz, { year: "numeric", month: "numeric", day: "numeric" });
+  const today = fmtIn(Date.now(), tz, { year: "numeric", month: "numeric", day: "numeric" });
+  const tom = fmtIn(Date.now() + 864e5, tz, { year: "numeric", month: "numeric", day: "numeric" });
+  const time = fmtIn(ms, tz, { hour: "numeric", minute: "2-digit" });
+  return (day === today ? "today at " : day === tom ? "tomorrow at " : fmtIn(ms, tz, { weekday: "long", day: "numeric", month: "short" }) + " at ") + time;
+};
+
+// ── Reminders: saved on the phone, fired by Nova, the calendar or a push ─
+const reminders = () => LS.get("reminders", []);
+const saveReminders = r => LS.set("reminders", r);
+function ntfyTopic() { return LS.get("ntfy", ""); }
+async function pushLater(r) {      // phone notification even when Nova is closed (ntfy app)
+  const topic = ntfyTopic(); if (!topic) return false;
+  const inSecs = Math.round((r.at - Date.now()) / 1000);
+  if (inSecs > 3 * 86400) return false;                       // ntfy keeps scheduled pushes up to 3 days
+  try {
+    const q = (inSecs > 10 ? "at=" + Math.round(r.at / 1000) + "&" : "") + "title=" + encodeURIComponent("⏰ Nova reminder") + "&tags=alarm_clock&priority=high&click=" + encodeURIComponent(location.href.split("#")[0]);
+    const res = await fetch("https://ntfy.sh/" + topic + "?" + q, { method: "POST", body: r.text });
+    return res.ok;
+  } catch (_) { return false; }
+}
+function calendarLinks(r) {
+  const z = ms => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const end = r.at + 15 * 60000;
+  const google = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent("⏰ " + r.text) +
+                 "&dates=" + z(r.at) + "/" + z(end) + "&details=" + encodeURIComponent("Reminder from Nova");
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nova//EN", "BEGIN:VEVENT", "UID:" + r.id + "@nova",
+    "DTSTAMP:" + z(Date.now()), "DTSTART:" + z(r.at), "DTEND:" + z(end), "SUMMARY:⏰ " + r.text.replace(/[,;]/g, " "),
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + r.text.replace(/[,;]/g, " "), "TRIGGER:PT0S", "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  return { google, ics };
+}
+async function makeReminder(command) {
+  const clock = await syncClock();
+  const tz = clock.tz;
+  const nowWall = fmtIn(Date.now(), tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", weekday: "long" });
+  let what = null, at = null;
+  // Quick path: "in 10 minutes", "in 2 hours"
+  const rel = command.toLowerCase().match(/\bin\s+(\d+|an?|half an?)\s*(second|sec|minute|min|hour|hr|day)s?\b/);
+  if (rel) {
+    const n = /half/.test(rel[1]) ? 0.5 : /^an?$/.test(rel[1]) ? 1 : +rel[1];
+    const mul = { second: 1, sec: 1, minute: 60, min: 60, hour: 3600, hr: 3600, day: 86400 }[rel[2]];
+    at = Date.now() + n * mul * 1000;
+  }
+  // Ask the model for the rest ("at 7", "tomorrow morning", "next Friday at 6 pm")
+  const raw = await ask("You turn reminder requests into JSON. The user's local time now is " + nowWall + " (" + tz + ")." +
+    " Reply ONLY with JSON like {\"what\":\"call mom\",\"when\":\"2026-12-11T19:30\"} where when is in the user's local time." +
+    " Vague times: morning 09:00, afternoon 15:00, evening 19:00, tonight 21:00. If a time has passed today, use tomorrow." +
+    " what is short and in second person, without 'remind me to'. If there is no time at all, when is null.", command);
+  try {
+    const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    what = (j.what || "").trim() || null;
+    if (!at && j.when) at = wallToMs(j.when, tz);
+  } catch (_) {}
+  if (!what) { const mm = command.match(/(?:to|that|about)\s+(.+?)(?:\s+(?:in|at|on|tomorrow|tonight|today|by|after)\b.*)?$/i); what = mm ? mm[1] : command; }
+  if (!at) return { text: "When should I remind you, sir? Say something like 'at 7 pm' or 'in 20 minutes'.", chips: null };
+  if (at < Date.now() - 60000) at += 864e5;
+  const r = { id: Math.random().toString(36).slice(2, 10), text: what.replace(/^./, c => c.toUpperCase()), at, tz, created: Date.now(), done: false };
+  r.pushed = await pushLater(r);
+  saveReminders(reminders().concat(r));
+  armReminders();
+  const when = whenText(at, tz);
+  const where = clock.from === "gps" && clock.place ? " (" + clock.place + " time)" : "";
+  const closed = r.pushed ? " I'll ping your phone even if Nova is closed." : " Add it to your calendar below so it rings even if Nova is closed.";
+  return { text: "Done sir! I'll remind you to " + r.text.replace(/^./, c => c.toLowerCase()) + " " + when + where + "." + closed, reminder: { ...r, ...calendarLinks(r) } };
+}
+// Fire due reminders while Nova is open (and catch up on ones missed while closed)
+let armTimer = null;
+function armReminders() {
+  clearTimeout(armTimer);
+  const list = reminders(), now = Date.now();
+  let changed = false;
+  list.forEach(r => {
+    if (r.done || r.at > now + 500) return;
+    r.done = true; changed = true;
+    const late = now - r.at > 90000;
+    NovaBrain.onReminder && NovaBrain.onReminder((late ? "Sir, you missed a reminder (" + whenText(r.at, r.tz) + "): " : "Sir, reminder: ") + r.text, r);
+  });
+  if (changed) saveReminders(list.filter(r => !r.done || now - r.at < 7 * 864e5));
+  const next = list.filter(r => !r.done).sort((a, b) => a.at - b.at)[0];
+  if (next) armTimer = setTimeout(armReminders, Math.min(next.at - now, 60000));
+}
+function listRemindersText() {
+  const up = reminders().filter(r => !r.done).sort((a, b) => a.at - b.at);
+  if (!up.length) return "You have no reminders coming up, sir.";
+  return "You have " + up.length + " reminder" + (up.length > 1 ? "s" : "") + ": " + up.map(r => r.text + " " + whenText(r.at, r.tz)).join("; ") + ".";
+}
+function cancelReminder(q) {
+  const up = reminders().filter(r => !r.done);
+  const hit = up.find(r => r.text.toLowerCase().split(/\s+/).some(w => w.length > 3 && q.includes(w))) || (up.length === 1 ? up[0] : null);
+  if (!hit) return up.length ? "Which reminder, sir? " + listRemindersText() : "There's nothing to cancel, sir.";
+  saveReminders(reminders().filter(r => r.id !== hit.id)); armReminders();
+  return "Cancelled the reminder to " + hit.text.toLowerCase() + "." + (hit.pushed ? " (If you also got the phone push set, it may still arrive.)" : "");
+}
+
 // ── Trips: when to leave, traffic and ETA ───────────────────────────────
 // Live traffic needs a key (TomTom, free tier). Without one: OSRM road route +
 // a typical-traffic model by hour of day, clearly labelled as an estimate.
@@ -481,23 +602,13 @@ let moodNow = "calm";
 async function route(command) {
   const q = command.toLowerCase();
   const area = recall("preferred area") || recall("city") || settings().city;
-  let sources = [], map_url = null, text, chips = null, trip = null, cards = null;
+  let sources = [], map_url = null, text, chips = null, trip = null, cards = null, reminder = null;
   const offered = awaitingLeave; awaitingLeave = false;
 
-  if (has(q, REMIND)) {
-    let secs = 0;
-    for (const [re, mul] of [[/(\d+)\s*hour/, 3600], [/(\d+)\s*hr/, 3600], [/(\d+)\s*h\b/, 3600],
-                             [/(\d+)\s*minute/, 60], [/(\d+)\s*min/, 60], [/(\d+)\s*m\b/, 60], [/(\d+)\s*sec/, 1]]) {
-      const m = q.match(re); if (m) { secs += parseInt(m[1], 10) * mul; break; }
-    }
-    if (secs) {
-      const mm = command.match(/(?:that|to|about)\s+(.+?)(?:\s+in\s+\d|$)/i);
-      const msg = mm ? mm[1] : command;
-      const mins = Math.round(secs / 60), hrs = Math.floor(mins / 60);
-      setTimeout(() => NovaBrain.onReminder && NovaBrain.onReminder("Sir, reminder: " + msg), secs * 1000);
-      text = "Done sir! Reminding you about " + msg + " in " + (hrs ? hrs + "h" : mins ? mins + " min" : secs + " sec") +
-             ". Keep Nova open so I can ping you.";
-    } else text = "Couldn't figure out when to remind you sir.";
+  if (has(q, REMIND) || has(q, ["my reminders", "any reminders"])) {
+    if (/\b(cancel|delete|remove|stop|clear)\b/.test(q)) text = cancelReminder(q);
+    else if (/\b(what|list|show|any|my reminders)\b/.test(q) && !/remind me (to|about|at|in|that)/.test(q)) text = listRemindersText();
+    else { const r = await makeReminder(command); text = r.text; reminder = r.reminder || null; }
   }
   else if ((offered && isYes(q)) || has(q, LEAVE) || has(q, ROUTE) || has(q, MAPWORDS) || /\bmaps?\b/.test(q) ||
            (lastTrip && /\b(leave|go|reach|get there)\b/.test(q) && lastTrip.places.some(p => q.includes(p.name.toLowerCase())))) {
@@ -552,15 +663,28 @@ async function route(command) {
     text = await ask(buildPrompt(needsLong(command)), command, { history: history() });
   }
   const [mood_tag, rest] = splitMood(text);
-  return { text: clean(rest), sources, map_url, mood_tag, chips, trip, cards };
+  return { text: clean(rest), sources, map_url, mood_tag, chips, trip, cards, reminder };
 }
 
-async function autoSavePreference(text) {
-  if (!has(text.toLowerCase(), LIKE)) return;
+// Nova quietly remembers what he tells her about himself
+const ABOUT_ME = ["i am ", "i'm ", "im ", "my ", "i live", "i work", "i study", "i have ", "i've got", "call me", "i was born",
+                  "i like", "i love", "i enjoy", "i prefer", "i hate", "i don't like", "i dont like", "i always", "i usually", "i'm allergic", "mine is"];
+async function autoRemember(text) {
+  const t = " " + text.toLowerCase() + " ";
+  if (!ABOUT_ME.some(w => t.includes(" " + w)) || /\?\s*$/.test(text.trim())) return [];
   try {
-    const ex = await ask("Extract what the person likes from: '" + text + "'. Reply ONLY as key|value. Example: coffee preference|black coffee", text);
-    if (ex.includes("|")) { const [k, v] = ex.split("|"); remember(k.trim(), v.trim()); }
-  } catch (_) {}
+    const known = Object.keys(recallAll()).join(", ");
+    const ex = await ask("Pull out lasting personal facts the user states about himself (name, birthday, home, work, family, pets, likes, dislikes, habits, allergies, goals). " +
+      "Ignore requests, questions and passing moods. Reuse an existing key when it fits; existing keys: " + (known || "none") + ". " +
+      "Reply ONLY as key|value lines, or NONE.", text);
+    const saved = [];
+    ex.split("\n").forEach(line => {
+      if (!line.includes("|")) return;
+      const [k, ...rest] = line.split("|"); const key = k.trim().toLowerCase(), v = rest.join("|").trim();
+      if (key && v && key.length < 40 && v.length < 160 && !/^none$/i.test(v)) { remember(key, v); saved.push(key); }
+    });
+    return saved;
+  } catch (_) { return []; }
 }
 
 async function answer(text, mood, voice, current) {
@@ -573,10 +697,11 @@ async function answer(text, mood, voice, current) {
   const command = t.includes("nova") ? t.replace(/nova|hey|hello/g, "").replace(/^[\s,!]+|[\s,!]+$/g, "") : text;
   if (!command) return { text: "Yes sir!", sources: [], map_url: null, mood: "speak" };
   try {
-    autoSavePreference(text);
+    const learning = has(command.toLowerCase(), REMEMBER) ? Promise.resolve([]) : autoRemember(command);
     const r = await route(command);
     saveConversation(command, r.text);
-    return { ...r, mood: "speak" };
+    const learned = await learning;
+    return { ...r, learned, mood: "speak" };
   } catch (e) {
     if (e instanceof NoKey) {
       NovaBrain.onNeedKey && NovaBrain.onNeedKey();
@@ -592,6 +717,13 @@ async function answer(text, mood, voice, current) {
 
 window.NovaBrain = {
   answer, settings, LS, DEFAULT_MODEL,
+  facts: recallAll, remember, forget, clock: clockInfo, syncClock, tzOffset,
+  reminders: () => reminders().filter(r => !r.done).sort((a, b) => a.at - b.at),
+  cancelReminderById: id => { saveReminders(reminders().filter(r => r.id !== id)); armReminders(); },
+  calendarLinks, armReminders, whenText,
+  ntfy: { topic: ntfyTopic, set: t => LS.set("ntfy", t) },
+  conversations: () => mem().conversations,
+  clearConversations: () => { const m = mem(); m.conversations = []; saveMem(m); },
   memoryCount: () => Object.keys(mem().facts).length,
   clearMemory: () => saveMem({ facts: {}, conversations: [] }),
   onReminder: null, onNeedKey: null,

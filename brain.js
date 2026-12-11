@@ -117,13 +117,112 @@ function history() {
   ]);
 }
 
+// ── GPS: where the phone is right now ────────────────────────────────────
+function getPosition(timeout = 9000) {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+      () => res(null),
+      { enableHighAccuracy: true, timeout, maximumAge: 5 * 60 * 1000 });
+  });
+}
+async function gpsAllowed() {
+  try { return (await navigator.permissions.query({ name: "geolocation" })).state === "granted"; } catch (_) { return false; }
+}
+async function placeName(lat, lon) {
+  try {
+    const d = await (await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en&latitude=" + lat + "&longitude=" + lon)).json();
+    const bits = [d.locality, d.city, d.principalSubdivision].filter((x, i, a) => x && a.indexOf(x) === i);
+    if (bits.length) return bits.slice(0, 2).join(", ");
+  } catch (_) {}
+  return lat.toFixed(3) + ", " + lon.toFixed(3);
+}
+const km = (a, b) => {                       // haversine distance
+  const R = 6371, r = x => x * Math.PI / 180;
+  const dl = r(b.lat - a.lat), dn = r(b.lon - a.lon);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+
+// What kind of outing suits each mood (OpenStreetMap tags)
+const MOOD_PLACES = {
+  happy:   { vibe: "fun, lively and energetic", tags: ['tourism~"theme_park|zoo|aquarium|attraction"', 'leisure~"park|water_park|amusement_arcade|bowling_alley"', 'shop="mall"'] },
+  flirty:  { vibe: "romantic and charming, good for a date", tags: ['tourism="viewpoint"', 'leisure="garden"', 'amenity~"cafe|ice_cream"', 'amenity~"bar|restaurant"'] },
+  seduced: { vibe: "dreamy and romantic, with a beautiful view or a cosy candle-lit feel", tags: ['tourism="viewpoint"', 'leisure="garden"', 'amenity~"restaurant|bar"', 'natural="water"'] },
+  angry:   { vibe: "great for blowing off steam or cooling down", tags: ['leisure~"sports_centre|fitness_centre|pitch|park|trampoline_park"', 'sport~"karting|climbing|boxing"', 'natural="water"'] },
+  sad:     { vibe: "peaceful and comforting, to lift the mood", tags: ['leisure~"garden|park|nature_reserve"', 'amenity~"ice_cream|cafe"', 'tourism~"museum|gallery"', 'amenity="place_of_worship"'] },
+  calm:    { vibe: "relaxing and interesting", tags: ['tourism~"museum|gallery|attraction|viewpoint"', 'leisure~"park|garden"', 'historic~"monument|fort|castle|memorial"'] },
+};
+async function nearbyPlaces(pos, mood) {
+  const radius = 12000;
+  const q = MOOD_PLACES[mood] || MOOD_PLACES.calm;
+  const body = "[out:json][timeout:12];(" + q.tags.map(t => "nwr[" + t + "][name](around:" + radius + "," + pos.lat + "," + pos.lon + ");").join("") + ");out center 80;";
+  for (const server of OVERPASS) {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const d = await (await fetch(server, { method: "POST", body: "data=" + encodeURIComponent(body), signal: ctl.signal })).json();
+      if (!d.elements) continue;
+      return tidyPlaces(d.elements, pos);
+    } catch (_) { /* busy or down: try the next map server */ } finally { clearTimeout(timer); }
+  }
+  return [];
+}
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                  "https://overpass.private.coffee/api/interpreter"];
+function tidyPlaces(elements, pos) {
+    const seen = new Set();
+    return elements.map(e => {
+      const c = e.center || e;
+      const tags = e.tags || {};
+      const kind = (tags.tourism || tags.leisure || tags.amenity || tags.historic || tags.sport || tags.shop || tags.natural || "").replace(/_/g, " ");
+      return { name: tags.name, kind, lat: c.lat, lon: c.lon, d: km(pos, { lat: c.lat, lon: c.lon }),
+               famous: !!(tags.wikipedia || tags.wikidata), rating: tags.stars };
+    }).filter(p => p.name && !seen.has(p.name) && seen.add(p.name))
+      .sort((a, b) => (b.famous - a.famous) || (a.d - b.d)).slice(0, 8);
+}
+
+async function suggestPlaces(command, moodNow) {
+  const mood = MOOD_PLACES[moodNow] ? moodNow : "calm";
+  const vibe = MOOD_PLACES[mood].vibe;
+  const pos = await getPosition();
+  if (!pos) {
+    const area = recall("preferred area") || recall("city") || settings().city;
+    const r = await searchAnswer("Nice places to visit in " + area + " that feel " + vibe, true,
+      "Suggest 4 places that fit a " + mood + " mood, one sentence each. Mention that you couldn't get his GPS so you used " + area + ".");
+    return { ...r, map_url: mapsSearch("places to visit " + area) };
+  }
+  const [where, places] = await Promise.all([placeName(pos.lat, pos.lon), nearbyPlaces(pos, mood)]);
+  const sources = places.map(p => ({
+    title: p.name + " · " + p.d.toFixed(1) + " km",
+    url: "https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lon,
+    snippet: p.kind,
+  }));
+  const map_url = "https://www.google.com/maps/search/" + encodeURIComponent(mood === "angry" ? "sports and parks" : "places to visit") + "/@" + pos.lat + "," + pos.lon + ",13z";
+  if (!places.length) {   // map servers busy: search the web for the GPS area instead
+    const r = await searchAnswer("Best places to visit near " + where + " that feel " + vibe, true,
+      "He is in " + where + " right now (from his phone's GPS) and your mood is " + mood + ". Recommend 3 or 4 places that feel " + vibe + ", one sentence each on why. Start directly. Plain speech.");
+    return { ...r, map_url };
+  }
+  const list = places.map((p, i) => (i + 1) + ". " + p.name + " (" + p.kind + ", " + p.d.toFixed(1) + " km away)").join("\n");
+  const text = await ask(buildPrompt(true),
+    "He asked: " + command + "\nHe is in " + where + " right now (from his phone's GPS). Your mood is " + mood +
+    ", so pick places that feel " + vibe + ".\nNearby places from the map:\n" + list +
+    "\nRecommend the best 3 or 4 for this mood, say roughly how far each is, and why it suits the mood. Start directly, plain speech, no lists.");
+  return { text, sources, map_url };
+}
+
 // ── Live data that works from a browser ──────────────────────────────────
 const WMO = {0:"clear",1:"mainly clear",2:"partly cloudy",3:"overcast",45:"foggy",48:"foggy",
   51:"light drizzle",53:"drizzle",55:"heavy drizzle",61:"light rain",63:"rain",65:"heavy rain",
   71:"light snow",73:"snow",75:"heavy snow",80:"showers",81:"showers",82:"heavy showers",95:"thunderstorm",96:"thunderstorm",99:"thunderstorm"};
-async function getWeather(city) {
-  const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(city))).json();
-  const p = g.results && g.results[0];
+async function getWeather(city, pos) {
+  let p;
+  if (pos) p = { latitude: pos.lat, longitude: pos.lon, name: await placeName(pos.lat, pos.lon) };
+  else {
+    const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(city))).json();
+    p = g.results && g.results[0];
+  }
   if (!p) return "I couldn't find " + city + " on the map, sir.";
   const u = "https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude + "&longitude=" + p.longitude +
             "&current=temperature_2m,weathercode,relative_humidity_2m,windspeed_10m,apparent_temperature&timezone=auto";
@@ -168,10 +267,13 @@ const REMIND  = ["remind","reminder","alert me","notify me","set a reminder"];
 const LIKE    = ["i like","i love","i enjoy","i prefer","my favourite","my favorite","i always","i usually"];
 const FAREWELL= ["bye","goodbye","good bye","see you","see ya","talk later","later","cya","take care"];
 const GREET   = ["nova","hey nova","hi nova","hello nova","okay nova","ok nova"];
+const VISIT   = ["place to visit","places to visit","place to go","places to go","where should i go","where can i go","somewhere to go",
+                 "nice place","good place","outing","day out","visit nearby","go out","hang out","hangout","explore nearby","spot to visit"];
 const isInternet = t => has(t, ["who is","what is","search","find","when is","when did","how much","price of","score"]);
 
 const mapsSearch = q => "https://www.google.com/maps/search/" + encodeURIComponent(q);
 
+let moodNow = "calm";
 async function route(command) {
   const q = command.toLowerCase();
   const area = recall("preferred area") || recall("city") || settings().city;
@@ -213,11 +315,19 @@ async function route(command) {
   }
   else if (has(q, WEATHER)) {
     const m = q.match(/(?:of|in|for|at)\s+([a-z\s]+?)(?:\s+right|\s+now|\s+today|\s+tomorrow|$|\?)/);
-    text = await getWeather(m ? m[1].trim() : (recall("city") || settings().city));
+    // No city named: use GPS if he's already allowed it, otherwise his saved city
+    const pos = !m && (has(q, ["here", "outside", "near me"]) || await gpsAllowed()) ? await getPosition(6000) : null;
+    text = await getWeather(m ? m[1].trim() : (recall("city") || settings().city), pos);
+  }
+  else if (has(q, VISIT)) {
+    ({ text, sources, map_url } = await suggestPlaces(command, moodNow));
   }
   else if (has(q, LOCAL)) {
-    map_url = mapsSearch(command + " " + area);
-    ({ text, sources } = await searchAnswer("Best " + command + " in " + area + ", top rated", true,
+    const pos = has(q, ["near me", "nearby", "around me", "close by"]) ? await getPosition(7000) : null;
+    const here = pos ? await placeName(pos.lat, pos.lon) : area;
+    map_url = pos ? "https://www.google.com/maps/search/" + encodeURIComponent(command.replace(/near me|nearby|around me|close by/g, "").trim()) + "/@" + pos.lat + "," + pos.lon + ",14z"
+                  : mapsSearch(command + " " + area);
+    ({ text, sources } = await searchAnswer("Best " + command.replace(/near me|nearby|around me|close by/g, "") + " in " + here + ", top rated", true,
       "List every place with one sentence. Start directly. Plain speech."));
   }
   else if (has(q, ROUTE)) {
@@ -245,8 +355,9 @@ async function autoSavePreference(text) {
   } catch (_) {}
 }
 
-async function answer(text, mood, voice) {
+async function answer(text, mood, voice, current) {
   wantMood = mood || "auto";
+  moodNow = (mood && mood !== "auto") ? mood : (current || "calm");
   voiceStyle = voice || "us";
   const t = text.toLowerCase().trim();
   if (has(t, FAREWELL)) return { text: "Goodbye sir. I'll miss you already.", sources: [], map_url: null, mood: "bye", mood_tag: "sad" };

@@ -2,7 +2,34 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const body = document.body;
-const buzz = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) {} };   // light haptic tap
+// ── Haptics ──────────────────────────────────────────────────────────────
+// Android/Chrome: real Vibration API. iPhone (iOS 18+): Safari has no vibrate(),
+// but toggling an <input type=checkbox switch> plays the system haptic tick,
+// so patterns are played as a run of ticks.
+const canVibrate = typeof navigator.vibrate === "function";
+const tickLabel = (() => {
+  if (canVibrate) return null;
+  const l = document.createElement("label");
+  l.setAttribute("aria-hidden", "true");
+  l.style.cssText = "position:fixed;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+  const i = document.createElement("input"); i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1;
+  l.appendChild(i); document.body.appendChild(l); return l;
+})();
+const hapticTick = () => { try { tickLabel && tickLabel.click(); } catch (_) {} };
+function buzz(p = 8) {
+  const pat = Array.isArray(p) ? p : [p];
+  if (canVibrate) { try { navigator.vibrate(pat); } catch (_) {} return; }
+  // iPhone: one tick per short pulse, a quick run of ticks for a long one
+  let t = 0;
+  pat.forEach((ms, i) => {
+    if (i % 2 === 0) { const n = Math.max(1, Math.round(ms / 70)); for (let k = 0; k < n; k++) setTimeout(hapticTick, t + k * 70); }
+    t += ms;
+  });
+}
+const MOOD_BUZZ = {
+  angry: [70, 40, 70, 40, 70, 40, 200],        // sharp, rapid bursts
+  happy: [120, 60, 120, 60, 320],              // longer, bouncy
+};
 
 // Keep the views just under the header, whatever its height (notches, font size…)
 const topBar = document.querySelector(".top");
@@ -112,7 +139,7 @@ let send;
 if (window.NovaBrain) {
   NovaBrain.onReminder = text => handlers.reminder && handlers.reminder({ text });
   send = (ev, data) => {
-    NovaBrain.answer(data.text, data.mood, data.voice)
+    NovaBrain.answer(data.text, data.mood, data.voice, data.current)
       .catch(e => ({ text: "Sorry sir, something went wrong: " + e.message, sources: [], map_url: null, mood: "speak" }))
       .then(r => handlers.nova_reply(r));
   };
@@ -133,7 +160,7 @@ function ask(text, from) {
   addMsg("u", text);
   pending++; showTyping();
   setState("thinking");
-  send("user_message", { text, mood: NovaMood.requested(), voice: NovaVoice.style() });
+  send("user_message", { text, mood: NovaMood.requested(), voice: NovaVoice.style(), current: NovaMood.current() });
 }
 
 on("nova_reply", d => {
@@ -141,6 +168,7 @@ on("nova_reply", d => {
   if (!pending) hideTyping();
   if (d.heard) { addMsg("u", d.heard); $("heard").textContent = "You: " + d.heard; }
   NovaMood.fromReply(d.mood_tag);
+  if (MOOD_BUZZ[NovaMood.current()]) buzz(MOOD_BUZZ[NovaMood.current()]);
   addMsg("n", d.text, d.sources || [], d.map_url);
   showCaption(d.text, d.sources || [], d.map_url);
   const bye = d.mood === "bye";
@@ -243,6 +271,7 @@ function clearChat() {
 // Suggestion chips: one tap asks Nova
 const SUGGESTIONS = [
   ["☀️ Weather", "What's the weather today?"],
+  ["📍 Places to visit", "Suggest me a nice place to visit"],
   ["☕ Cafes nearby", "Suggest some good cafes near me"],
   ["⏰ Reminder", "Remind me in 10 minutes to drink water"],
   ["😂 Joke", "Tell me a joke"],

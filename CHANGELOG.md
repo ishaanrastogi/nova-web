@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [1.4.0](updates/v1.4.0.md) | 11 Dec 2026 | GPS place suggestions matched to Nova's mood; happy and angry vibrations (Android, and iPhone up to iOS 26.4) |
 | [1.3.0](updates/v1.3.0.md) | 11 Dec 2026 | Smoother animations everywhere; suggestions, saved chat, replay/copy, thumb-friendly buttons |
 | [1.2.0](updates/v1.2.0.md) | 11 Dec 2026 | Voice options (US, British, Indian, Japanese waifu English) with natural voices first; mood animations in Chat |
 | [1.1.0](updates/v1.1.0.md) | 11 Dec 2026 | Moods (happy, flirty, seduced, angry, sad), mood button, install as an app with Nova's face as the icon |

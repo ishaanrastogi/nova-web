@@ -100,7 +100,7 @@ let send;
 if (window.NovaBrain) {
   NovaBrain.onReminder = text => handlers.reminder && handlers.reminder({ text });
   send = (ev, data) => {
-    NovaBrain.answer(data.text, data.mood)
+    NovaBrain.answer(data.text, data.mood, data.voice)
       .catch(e => ({ text: "Sorry sir, something went wrong: " + e.message, sources: [], map_url: null, mood: "speak" }))
       .then(r => handlers.nova_reply(r));
   };
@@ -120,7 +120,7 @@ function ask(text, from) {
   addMsg("u", text);
   pending++; showTyping();
   setState("thinking");
-  send("user_message", { text, mood: NovaMood.requested() });
+  send("user_message", { text, mood: NovaMood.requested(), voice: NovaVoice.style() });
 }
 
 on("nova_reply", d => {
@@ -183,7 +183,11 @@ function mapChip(url) {
 function addMsg(who, text, sources = [], mapUrl = null) {
   const d = document.createElement("div");
   d.className = "bubble " + who;
-  if (who === "n") { const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = "NOVA"; d.appendChild(nm); }
+  if (who === "n") {
+    const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = "NOVA";
+    const em = document.createElement("span"); em.className = "me"; em.textContent = NovaMood.MOODS[NovaMood.current()].emoji;
+    nm.appendChild(em); d.appendChild(nm);
+  }
   d.appendChild(document.createTextNode(text));
   const links = linkList(sources);
   if (links.childNodes.length) { const s = document.createElement("div"); s.className = "src"; s.appendChild(links); d.appendChild(s); }
@@ -228,37 +232,11 @@ function showCaption(text, sources, mapUrl) {
   $("caption").scrollTop = 0;
 }
 
-// ── Speech out (browser text-to-speech) ─────────────────────────────────────
+// ── Speech out (voice.js picks the accent and the most natural voice) ───────
 const synth = window.speechSynthesis;
-let voice = null;
-function pickVoice() {
-  if (!synth) return;
-  const vs = synth.getVoices().filter(v => /^en/i.test(v.lang));
-  const prefs = [/samantha/i, /ava/i, /google uk english female/i, /zira/i, /female/i, /en-in/i, /google us english/i];
-  for (const p of prefs) { const v = vs.find(v => p.test(v.name) || p.test(v.lang)); if (v) { voice = v; return; } }
-  voice = vs[0] || null;
-}
-if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
-let unlocked = false;
-function unlockSpeech() {          // iOS only lets speech start from a tap
-  if (!synth || unlocked) return;
-  const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); unlocked = true;
-}
-function stopSpeaking() { if (synth) synth.cancel(); }
-function say(text, done) {
-  if (!synth) { if (done) setTimeout(done, 1200); return; }
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  if (voice) u.voice = voice;
-  const mv = NovaMood.voice();           // mood colours her voice too
-  u.rate = mv.rate; u.pitch = mv.pitch;
-  let finished = false;
-  const end = () => { if (finished) return; finished = true; clearInterval(keep); if (done) done(); };
-  u.onend = end; u.onerror = end;
-  // Chrome stops long utterances after ~15s unless nudged.
-  const keep = setInterval(() => { if (!synth.speaking) end(); else { synth.pause(); synth.resume(); } }, 10000);
-  synth.speak(u);
-}
+const unlockSpeech = () => NovaVoice.unlock();
+const stopSpeaking = () => NovaVoice.stop();
+const say = (text, done) => NovaVoice.say(text, done);
 
 // ── Speech in ───────────────────────────────────────────────────────────────
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -269,8 +247,7 @@ function startListening() {
   $("heard").textContent = "";
   if (SR) {
     rec = new SR();
-    const lang = navigator.language || "en-IN";
-    rec.lang = /^en/i.test(lang) ? lang : "en-IN";
+    rec.lang = NovaVoice.recLang();          // match the accent Nova speaks in
     rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     let finalText = "";
     rec.onresult = e => {
@@ -312,7 +289,7 @@ function startListening() {
       const cancelled = recorder && recorder._cancel; recorder = null;
       if (cancelled || !chunks.length) { setState("idle"); return; }
       const fr = new FileReader();
-      fr.onload = () => { origin = "voice"; setState("thinking"); pending++; showTyping(); send("voice_message", { audio: fr.result, mood: NovaMood.requested() }); };
+      fr.onload = () => { origin = "voice"; setState("thinking"); pending++; showTyping(); send("voice_message", { audio: fr.result, mood: NovaMood.requested(), voice: NovaVoice.style() }); };
       fr.readAsDataURL(new Blob(chunks, { type: chunks[0].type || "audio/webm" }));
     };
     recorder.start(); setState("listening");

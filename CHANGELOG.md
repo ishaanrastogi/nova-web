@@ -1,0 +1,9 @@
+# Nova changelog
+
+Every update gets its own page in [`updates/`](updates/). Newest first.
+
+| Version | Date | Highlights |
+|---|---|---|
+| [1.2.0](updates/v1.2.0.md) | 11 Dec 2026 | Voice options (US, British, Indian, Japanese waifu English) with natural voices first; mood animations in Chat |
+| [1.1.0](updates/v1.1.0.md) | 11 Dec 2026 | Moods (happy, flirty, seduced, angry, sad), mood button, install as an app with Nova's face as the icon |
+| [1.0.0](updates/v1.0.0.md) | 11 Dec 2026 | Nova as a phone web app with Chat and Voice modes, hosted on GitHub Pages |

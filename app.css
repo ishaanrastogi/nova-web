@@ -23,7 +23,7 @@ body.state-idle .nova-img{filter:brightness(.7) saturate(.85)}
 body.mode-chat .stage{filter:blur(18px) brightness(.35);transform:scale(1.08)}
 .stage{transition:filter .4s ease}
 .stage .nova-img{transform:translate(var(--mtx,0),var(--mty,0)) rotate(var(--mrot,0)) scale(var(--msc,1));transform-origin:50% 30%}
-.fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
 /* Mood colour grades: the artwork stays the same, only the light changes */
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s ease,background .8s ease}
 body[data-mood=happy] .stage::after{opacity:1;background:radial-gradient(circle at 50% 15%,rgba(255,220,120,.18),transparent 60%)}
@@ -146,3 +146,33 @@ body.mode-chat .chat{display:flex}
 .install{color:#FF88DD;border-color:var(--pink)}
 .install[hidden]{display:none}
 body.mode-chat .msgs{padding-top:48px}
+.voice-picker{position:absolute;right:14px;top:36px;display:flex;flex-direction:column;gap:4px;padding:8px;width:270px;
+  background:rgba(15,15,32,.97);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.voice-picker[hidden]{display:none}
+.voice-picker button{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;text-align:left;border:1px solid transparent;color:#CFA8E8}
+.voice-picker button span{font-size:20px}
+.voice-picker button div{flex:1;min-width:0;display:flex;flex-direction:column}
+.voice-picker b{font-size:13px;font-weight:600}
+.voice-picker small{font-size:11px;color:#7a5a96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice-picker i{font-style:normal;font-size:11px;color:#7a5a96}
+.voice-picker button.on{border-color:var(--pink);background:#2A0A2A;color:#FF88DD}
+.voice-picker .studio{display:flex;gap:8px;align-items:center;font-size:12px;color:#9a77b8;padding:8px 6px 2px;border-top:1px solid var(--line);margin-top:4px}
+.voice-picker .studio input{accent-color:var(--pink)}
+
+/* Moods in Chat: the avatar acts out the mood and Nova's bubbles take its colour */
+body[data-mood] .avatar{transition:border-color .5s,box-shadow .5s}
+body[data-mood=happy] .avatar{border-color:#FFC85A;box-shadow:0 0 14px #FFC85A;animation:av-bounce 1s ease-in-out infinite}
+body[data-mood=flirty] .avatar{border-color:#FF5FA8;box-shadow:0 0 14px #FF5FA8;animation:av-sway 2.4s ease-in-out infinite}
+body[data-mood=seduced] .avatar{border-color:#D24BFF;animation:av-glow 2.6s ease-in-out infinite}
+body[data-mood=angry] .avatar{border-color:#FF2A3A;box-shadow:0 0 16px #FF2A3A;filter:saturate(1.3)}
+body[data-mood=sad] .avatar{border-color:#6FA8FF;box-shadow:0 0 12px #3A6FD0;filter:saturate(.6);animation:av-droop 3s ease-in-out infinite}
+@keyframes av-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@keyframes av-sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes av-glow{0%,100%{box-shadow:0 0 8px #D24BFF}50%{box-shadow:0 0 22px #FF4FA0}}
+@keyframes av-droop{0%,100%{transform:translateY(1px) rotate(-3deg)}50%{transform:translateY(3px) rotate(-5deg)}}
+body[data-mood=happy] .n{border-color:rgba(255,200,90,.45)}
+body[data-mood=flirty] .n{border-color:rgba(255,95,168,.55)}
+body[data-mood=seduced] .n{border-color:rgba(210,75,255,.6);box-shadow:0 0 14px rgba(210,75,255,.25)}
+body[data-mood=angry] .n{border-color:rgba(255,42,58,.6)}
+body[data-mood=sad] .n{border-color:rgba(111,168,255,.5)}
+.nm .me{margin-left:6px;letter-spacing:0}

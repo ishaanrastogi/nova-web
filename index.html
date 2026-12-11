@@ -21,9 +21,10 @@
 <div class="stage" id="stage">
   <img class="nova-img" id="imgA" src="./listen.jpg" alt="">
   <img class="nova-img hidden" id="imgB" src="./listen.jpg" alt="">
-  <canvas class="fx" id="fx"></canvas>
   <div class="shade"></div>
 </div>
+<!-- Mood effects layer (hearts, sparkles, tears…), shown in both Voice and Chat -->
+<canvas class="fx" id="fx"></canvas>
 
 <header class="top">
   <img class="avatar" id="avatar" src="./listen.jpg" alt="Nova">
@@ -43,8 +44,10 @@
 <!-- Mood: Auto lets Nova pick from the conversation, or lock one in -->
 <div class="moodbar">
   <button class="mood-btn install" id="installBtn" hidden>⬇ Install Nova</button>
+  <button class="mood-btn" id="voiceBtn" aria-label="Change Nova's voice"></button>
   <button class="mood-btn" id="moodBtn" aria-label="Change Nova's mood"></button>
   <div class="mood-picker" id="moodPicker" hidden></div>
+  <div class="voice-picker" id="voicePicker" hidden></div>
 </div>
 
 <!-- Voice mode -->
@@ -101,6 +104,7 @@
 
 <script src="./brain.js"></script>
 <script src="./mood.js"></script>
+<script src="./voice.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

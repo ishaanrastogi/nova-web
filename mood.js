@@ -53,7 +53,7 @@ ORDER.forEach(k => {
   };
   picker.appendChild(b);
 });
-btn.onclick = e => { e.stopPropagation(); picker.hidden = !picker.hidden; };
+btn.onclick = e => { e.stopPropagation(); picker.hidden = !picker.hidden; const vp = $("voicePicker"); if (vp) vp.hidden = true; };
 document.addEventListener("click", e => { if (!picker.hidden && !picker.contains(e.target)) picker.hidden = true; });
 
 function set(m) {
@@ -125,21 +125,22 @@ function angerMark(x, y, s, t) {               // the classic "vein" mark: four 
   g.restore();
 }
 
-function spawn(m, face) {
-  if (m === "happy" && Math.random() < 0.18) {
+function spawn(m, face, chat) {
+  if (m === "happy" && Math.random() < (chat ? 0.1 : 0.18)) {
     const [cx, cy, s] = toScreen(face.top);
-    parts.push({ k: "star", x: cx + rnd(-130, 130) * s, y: cy + rnd(-20, 160) * s, life: 0, max: rnd(40, 80), r: rnd(5, 11) });
+    if (chat) parts.push({ k: "star", x: rnd(0, W), y: rnd(0, H), life: 0, max: rnd(40, 80), r: rnd(4, 9) });
+    else parts.push({ k: "star", x: cx + rnd(-130, 130) * s, y: cy + rnd(-20, 160) * s, life: 0, max: rnd(40, 80), r: rnd(5, 11) });
   }
   if ((m === "flirty" || m === "seduced") && Math.random() < (m === "flirty" ? 0.08 : 0.05)) {
     parts.push({ k: "heart", x: rnd(0.05, 0.95) * W, y: H + 20, vy: -rnd(0.6, 1.6), sw: rnd(0, 6), life: 0, max: rnd(260, 420), r: rnd(7, 16),
                  c: m === "flirty" ? "#FF5FA8" : "#D24BFF" });
   }
-  if (m === "angry" && Math.random() < 0.25) {
+  if (m === "angry" && Math.random() < (chat ? 0.12 : 0.25)) {
     parts.push({ k: "ember", x: rnd(0, W), y: H + 5, vy: -rnd(1, 3), life: 0, max: rnd(100, 200), r: rnd(1, 2.6) });
   }
   if (m === "sad") {
-    for (let i = 0; i < 2; i++) parts.push({ k: "rain", x: rnd(-40, W), y: -20, vy: rnd(9, 14), life: 0, max: 120, len: rnd(10, 22) });
-    if (Math.random() < 0.025) {
+    for (let i = 0; i < (chat ? 1 : 2); i++) parts.push({ k: "rain", x: rnd(-40, W), y: -20, vy: rnd(9, 14), life: 0, max: 120, len: rnd(10, 22) });
+    if (!chat && Math.random() < 0.025) {
       const e = face.eyes[Math.random() < 0.5 ? 0 : 1];
       parts.push({ k: "tear", ex: e[0], ey: e[1], d: 0, life: 0, max: 110 });
     }
@@ -168,13 +169,13 @@ function frame(now) {
     }
     st.style.setProperty("--mtx", tx + "px"); st.style.setProperty("--mty", ty + "px");
     st.style.setProperty("--mrot", rot + "deg"); st.style.setProperty("--msc", sc);
-  }
-  if (chat) { parts = []; return; }
-
+  } else if (mood === "angry" && now < shakeUntil) {
+    const av = $("avatar"); av.style.translate = rnd(-2, 2) + "px " + rnd(-2, 2) + "px";
+  } else $("avatar").style.translate = "";
   const face = FACE[img] || FACE.listen;
   const s = toScreen(face.top)[2];
   const eyes = face.eyes.map(e => toScreen(e));
-  const fade = blend;
+  const fade = chat ? 0 : blend;          // in Chat her face is behind the messages, so only the ambience shows
 
   // Face expressions
   if (mood === "happy")   eyes.forEach(e => blush(e, s, 0.28 * fade, t));
@@ -201,7 +202,7 @@ function frame(now) {
     });
   }
 
-  spawn(mood, face);
+  spawn(mood, face, chat);
   parts = parts.filter(p => {
     p.life++;
     const k = 1 - p.life / p.max;

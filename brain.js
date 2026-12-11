@@ -42,7 +42,7 @@ function buildPrompt(long) {
           "Current time: " + now + ".\n" +
           (long ? "List every item with a description. Never stop early." : "Keep response under 2 sentences.") +
           "\nPlain English only. No markdown, no bullets.";
-  p += moodLine();
+  p += moodLine() + (VOICE_FLAVOUR[voiceStyle] || "");
   const facts = recallAll();
   if (Object.keys(facts).length)
     p += "\n\nWhat Nova knows about " + s.name + ":\n" + Object.entries(facts).map(([k, v]) => "  - " + k + ": " + v).join("\n");
@@ -59,7 +59,12 @@ const MOOD_STYLE = {
   sad:     "melancholy and soft-spoken, a little teary",
   calm:    "composed and warm",
 };
-let wantMood = "auto";
+let wantMood = "auto", voiceStyle = "us";
+const VOICE_FLAVOUR = {
+  waifu: "\nYou speak like a sweet anime waifu: playful and adoring, now and then sprinkling in light Japanese words like ne, sugoi, kawaii, ara ara or arigatou, and sometimes calling him Ishan-sama. Keep it natural, not overdone.",
+  uk: "\nUse British English spelling and natural British phrasing.",
+  in: "\nUse natural Indian English phrasing; a light touch of Hinglish like 'yaar' or 'achha' is fine now and then.",
+};
 function moodLine() {
   if (wantMood !== "auto" && MOOD_STYLE[wantMood])
     return "\nRight now you feel " + wantMood + ": be " + MOOD_STYLE[wantMood] + ". Start your reply with [" + wantMood + "].";
@@ -240,8 +245,9 @@ async function autoSavePreference(text) {
   } catch (_) {}
 }
 
-async function answer(text, mood) {
+async function answer(text, mood, voice) {
   wantMood = mood || "auto";
+  voiceStyle = voice || "us";
   const t = text.toLowerCase().trim();
   if (has(t, FAREWELL)) return { text: "Goodbye sir. I'll miss you already.", sources: [], map_url: null, mood: "bye", mood_tag: "sad" };
   if (GREET.includes(t.replace(/[.,!?]+$/, ""))) return { text: "Yes sir!", sources: [], map_url: null, mood: "speak" };

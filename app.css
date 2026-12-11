@@ -455,3 +455,132 @@ body.driving{overflow:hidden}
 .dv-road i{top:58%}
 .dv-road i{top:30%}
 @media (max-width:430px){.top .gear{width:36px;height:36px}.drivebtn{font-size:16px;margin-right:2px}.title{letter-spacing:1.5px;font-size:15px}.brand .sub{font-size:11px}}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v1.9 design pass: readable, calm, trustworthy.
+   Neutral surfaces, high-contrast text, ONE accent colour, glows only where they mean something.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#0B0B12;
+  --s1:rgba(24,22,34,.94);      /* cards, bubbles */
+  --s2:#1F1C2B;                 /* raised controls */
+  --s3:#2A2639;                 /* pressed / selected */
+  --line:rgba(255,255,255,.10);
+  --tx:#F5F3F8;                 /* primary text  (≈17:1 on bg) */
+  --tx2:#C4BFD1;                /* secondary     (≈10:1) */
+  --tx3:#958FA6;                /* tertiary      (≈5.6:1) */
+  --acc:#FF5FA8;                /* the one accent */
+  --acc2:#E0468E;               /* accent fill with white text (≥4.5:1) */
+  --acc-soft:rgba(255,95,168,.14);
+  --pink:var(--acc);--lav:var(--tx);--dim:var(--tx3);
+  --r-sm:12px;--r-md:16px;--r-lg:22px;
+}
+html,body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  font-feature-settings:"ss01","cv11";letter-spacing:.005em}
+::selection{background:var(--acc-soft)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* Header */
+.top{gap:10px}
+body.mode-chat .top{background:rgba(11,11,18,.88);border-bottom-color:var(--line)}
+.title{font-size:17px;font-weight:700;letter-spacing:.14em;color:var(--tx);text-shadow:none}
+.title::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:middle;box-shadow:0 0 8px var(--acc)}
+.sub{font-size:12px;color:var(--tx2)}
+.avatar{box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+.gear,.drivebtn{background:var(--s2);border:1px solid var(--line)}
+.gear svg{fill:var(--tx2)}
+.modes{background:var(--s2);border-color:var(--line);border-radius:999px}
+.modes::before{background:var(--acc2);box-shadow:none;border-radius:999px}
+.mode{color:var(--tx2);font-weight:600;font-size:14px}
+.mode.on{color:#fff}
+
+/* Pills and menus */
+.mood-btn{color:var(--tx);background:rgba(24,22,34,.86);border-color:var(--line);font-weight:500;font-size:14px}
+.install{color:#fff;background:var(--acc2);border-color:transparent;animation:none}
+.mood-picker,.voice-picker{background:#17151F;border-color:var(--line);box-shadow:0 18px 48px rgba(0,0,0,.6)}
+.mood-picker button,.voice-picker button{color:var(--tx)}
+.mood-picker button.on,.voice-picker button.on{background:var(--acc-soft);border-color:var(--acc);color:#fff}
+.voice-picker small,.voice-picker i{color:var(--tx3)}
+.voice-picker .studio{color:var(--tx2)}
+
+/* Voice mode: caption sits on a soft dark scrim so it's always readable over the art */
+.caption{padding:12px 14px;border-radius:var(--r-md);background:linear-gradient(rgba(11,11,18,0),rgba(11,11,18,.55) 30%,rgba(11,11,18,.55));}
+.heard{color:var(--tx2);font-size:13px}
+.said{color:var(--tx);font-size:18px;font-weight:500;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.state-label{font-size:14px;letter-spacing:.04em;font-weight:600}
+.hands{color:var(--tx2)}
+.mic{background:radial-gradient(circle at 50% 35%,#2c1530,#14101c);box-shadow:0 0 18px color-mix(in srgb,var(--ring) 55%,transparent)}
+.mic svg{fill:#fff}
+
+/* Chips and suggestions */
+.chip,.suggest button,.qchips button{color:var(--tx);background:rgba(24,22,34,.9);border:1px solid var(--line);font-weight:500}
+.chip.map{color:#fff;background:var(--acc-soft);border-color:rgba(255,95,168,.45)}
+.suggest button{font-size:14px}
+
+/* Chat */
+.bubble{font-size:15.5px;line-height:1.55;padding:12px 15px;border-radius:var(--r-lg)}
+.u{background:var(--acc2);border:0;color:#fff;border-bottom-right-radius:8px}
+.n{background:var(--s1);border:1px solid var(--line);color:var(--tx);border-bottom-left-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+body[data-mood] .n{box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.nm{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--acc)}
+.src{border-top-color:var(--line)}
+.src a{color:#FF9CCB}
+.acts button{color:var(--tx3);font-weight:500}
+.acts button:active{background:var(--s3)}
+.typing{background:var(--s1);border-color:var(--line)}
+.typing i{background:var(--tx2)}
+.reminder{background:var(--s1);border:1px solid rgba(255,95,168,.45);color:var(--tx)}
+.composer{background:rgba(11,11,18,.92);border-top-color:var(--line)}
+#inp{background:var(--s2);border-color:var(--line);color:var(--tx)}
+#inp::placeholder{color:var(--tx3)}
+#inp:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+.sbtn{background:var(--s2);border-color:var(--line);color:var(--tx)}
+.sbtn svg{fill:var(--tx2)}
+.spk.on{background:var(--acc-soft);border-color:var(--acc)}
+.spk.on svg{fill:#fff}
+.send:not(:disabled){background:var(--acc2);border-color:transparent;color:#fff}
+.send:disabled{opacity:.35}
+body.mode-chat .moodbar{background:linear-gradient(rgba(11,11,18,.94),rgba(11,11,18,.8));border-bottom-color:var(--line)}
+
+/* Toast */
+.toast{background:#1F1C2B;border:1px solid var(--line);color:var(--tx);font-weight:500;box-shadow:0 14px 40px rgba(0,0,0,.55)}
+
+/* Sheets: settings and My data */
+.sheet{background:rgba(5,5,10,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.sheet-card{background:#14121C;border-color:var(--line)}
+.grab{background:rgba(255,255,255,.2)}
+.sheet-title{font-size:13px;letter-spacing:.14em;color:var(--tx)}
+.sheet-card label{font-size:13px;color:var(--tx2);font-weight:500}
+.sheet-card input{background:var(--s2);border-color:var(--line);color:var(--tx)}
+.sheet-card input:focus{border-color:var(--acc)}
+.sheet-card input::placeholder{color:var(--tx3)}
+.hint{color:var(--tx3);font-size:12.5px;line-height:1.45}
+.hint a,.dsec a{color:#FF9CCB}
+.primary{background:var(--acc2);border:0;color:#fff;font-weight:600}
+.ghost{background:var(--s2);border:1px solid var(--line);color:var(--tx)}
+.datab{background:var(--s2);border-color:var(--line);color:var(--tx)}
+.dsec{background:rgba(255,255,255,.03);border-color:var(--line)}
+.dsec h4{color:var(--tx)}
+.dclock small,.dstat{color:var(--tx2)}
+.drow{background:var(--s2);border-color:var(--line)}
+.drow .k{color:var(--tx3)}
+.drow .v,.drow .t{color:var(--tx)}
+.drow .t small{color:var(--tx3)}
+.dlist .empty{color:var(--tx3)}
+.danger{background:transparent;border-color:rgba(255,90,110,.55);color:#FF8A9A}
+
+/* Cards: places, reminders, trip window, drive */
+.pcard{background:var(--s1);border-color:var(--line)}
+.pcard small{color:var(--tx2)}
+.pcard button{background:var(--acc2);border:0}
+.remcard{background:var(--s2);border-color:var(--line)}
+.remcard .rw{color:var(--tx2)}
+.remcard .rb a,.remcard .rb button{background:var(--s3);border-color:var(--line)}
+.trip{background:rgba(20,18,28,.94);border-color:var(--line);box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.trip-title small,.trip-badge{color:var(--tx2)}
+.trip-head button{background:var(--s3)}
+.trip-go{background:var(--acc2)}
+.dv-nova,.dv-x,.dv-speed,.dv-btns button,.dv-awake,.dv-acc{background:rgba(20,18,28,.9);border-color:var(--line)}
+.dv-nova{box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.dv-nova b{color:var(--acc)}
+.dv-nova b em,.dv-speed small,.dv-awake,.dv-acc{color:var(--tx2)}

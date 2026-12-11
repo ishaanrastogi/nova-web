@@ -1,31 +1,40 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
   --bg:#0D0D1A;--panel:#0A0A18;--line:#2A1A3A;--pink:#CC44AA;--lav:#CC88FF;--dim:#553366;
-  --ring:#CC4444;
+  --ring:#CC4444;--top-h:64px;
+  --ease:cubic-bezier(.22,.8,.24,1);          /* smooth "out" curve used everywhere */
+  --spring:cubic-bezier(.3,1.35,.5,1);        /* tiny overshoot for things that pop in */
 }
 html,body{height:100%;background:var(--bg);color:var(--lav);
-  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,sans-serif;overflow:hidden}
-body{height:100dvh;display:flex;flex-direction:column}
+  font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,sans-serif;overflow:hidden;
+  overscroll-behavior:none;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{height:100dvh}
 body.state-listening{--ring:#C21FB2}
 body.state-thinking{--ring:#7B21CA}
 body.state-speaking{--ring:#D94E7D}
 body.state-bye{--ring:#FF6EB4}
-button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;touch-action:manipulation;
+  transition:transform .18s var(--ease),background-color .25s var(--ease),border-color .25s var(--ease),color .25s var(--ease)}
+button:active{transform:scale(.95)}
+a{-webkit-touch-callout:none}
 
 /* ── Portrait stage ─────────────────────────────────────────── */
-.stage{position:fixed;inset:0;z-index:0;overflow:hidden;background:var(--bg)}
+.stage{position:fixed;inset:0;z-index:0;overflow:hidden;background:var(--bg);contain:strict}
 .nova-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 20%;
-  transition:opacity .35s ease,filter .35s ease;opacity:1}
-.nova-img.hidden{opacity:0;filter:blur(6px)}
+  opacity:1;will-change:opacity,transform;backface-visibility:hidden;
+  transition:opacity .55s var(--ease),filter .8s var(--ease);
+  transform:translate3d(var(--mtx,0),var(--mty,0),0) rotate(var(--mrot,0)) scale(var(--msc,1));transform-origin:50% 30%}
+.nova-img.hidden{opacity:0}
 .shade{position:absolute;inset:0;
   background:linear-gradient(to bottom,rgba(13,13,26,.75) 0%,rgba(13,13,26,0) 18%,rgba(13,13,26,0) 45%,rgba(13,13,26,.88) 78%,#0D0D1A 100%)}
-body.state-idle .nova-img{filter:brightness(.7) saturate(.85)}
-body.mode-chat .stage{filter:blur(18px) brightness(.35);transform:scale(1.08)}
-.stage{transition:filter .4s ease}
-.stage .nova-img{transform:translate(var(--mtx,0),var(--mty,0)) rotate(var(--mrot,0)) scale(var(--msc,1));transform-origin:50% 30%}
+body.state-idle .nova-img{filter:brightness(.72) saturate(.85)}
+/* Chat backdrop: a tiny pre-blurred picture that fades in (much smoother than blurring live) */
+.chatbg{position:absolute;inset:-4%;width:108%;height:108%;object-fit:cover;opacity:0;transition:opacity .45s var(--ease);will-change:opacity}
+body.mode-chat .chatbg{opacity:1}
 .fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+
 /* Mood colour grades: the artwork stays the same, only the light changes */
-.stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s ease,background .8s ease}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s var(--ease)}
 body[data-mood=happy] .stage::after{opacity:1;background:radial-gradient(circle at 50% 15%,rgba(255,220,120,.18),transparent 60%)}
 body[data-mood=flirty] .stage::after{opacity:1;background:radial-gradient(circle at 50% 20%,rgba(255,80,160,.16),transparent 65%)}
 body[data-mood=seduced] .stage::after{opacity:1;background:radial-gradient(ellipse at 50% 25%,rgba(220,60,255,.10),rgba(120,0,90,.35) 85%);animation:breathe 3.5s ease-in-out infinite}
@@ -38,129 +47,183 @@ body[data-mood=seduced] .nova-img{filter:saturate(1.15) brightness(1.03)}
 body.state-idle[data-mood] .nova-img{filter:brightness(.72) saturate(.85)}
 @keyframes breathe{0%,100%{opacity:.75}50%{opacity:1}}
 @keyframes pulse{0%,100%{opacity:.7}50%{opacity:1}}
-.moodbar{position:relative;z-index:4;display:flex;justify-content:flex-end;padding:0 14px;margin-top:-2px}
-body.mode-chat .moodbar{position:absolute;right:0;top:calc(env(safe-area-inset-top) + 62px)}
-.mood-btn{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:16px;font-size:12px;color:#F2C8EA;
-  background:rgba(8,8,16,.72);border:1px solid var(--line);backdrop-filter:blur(8px)}
-.mood-btn span,.mood-picker span{font-size:15px}
-.mood-picker{position:absolute;right:14px;top:36px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;
-  background:rgba(15,15,32,.96);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6);width:230px}
-.mood-picker[hidden]{display:none}
-.mood-picker button{display:flex;align-items:center;gap:6px;padding:9px 10px;border-radius:12px;font-size:13px;color:#CFA8E8;border:1px solid transparent}
-.mood-picker button.on{border-color:var(--pink);background:#2A0A2A;color:#FF88DD}
 
 /* ── Header ─────────────────────────────────────────────────── */
-.top{position:relative;z-index:2;display:flex;align-items:center;gap:10px;
-  padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
-body.mode-chat .top{background:rgba(10,10,24,.85);border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
-.avatar{width:38px;height:38px;border-radius:50%;object-fit:cover;object-position:50% 8%;
-  border:2px solid var(--ring);box-shadow:0 0 12px var(--ring);display:none;transition:border-color .3s,box-shadow .3s}
-body.mode-chat .avatar{display:block}
+.top{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;border-bottom:1px solid transparent;
+  transition:background-color .4s var(--ease),border-color .4s var(--ease)}
+body.mode-chat .top{background:rgba(10,10,24,.82);border-bottom-color:var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.avatar{width:38px;height:38px;flex-shrink:0;border-radius:50%;object-fit:cover;object-position:50% 8%;
+  border:2px solid var(--ring);box-shadow:0 0 12px var(--ring);
+  transition:border-color .5s,box-shadow .5s,opacity .35s var(--ease),width .35s var(--ease),margin .35s var(--ease)}
+body.mode-voice .avatar{opacity:0;width:0;margin-right:-10px;border-width:0}
 .brand{flex:1;min-width:0}
 .title{font-size:17px;letter-spacing:4px;color:var(--pink);font-weight:300;text-shadow:0 0 10px rgba(204,68,170,.5)}
-.sub{font-size:11px;color:#9a77b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modes{display:flex;background:rgba(8,8,16,.75);border:1px solid var(--line);border-radius:20px;padding:3px}
-.mode{padding:7px 14px;border-radius:16px;font-size:13px;color:var(--dim);transition:background .2s,color .2s}
-.mode.on{background:#2A0A2A;color:#FF88DD;box-shadow:inset 0 0 0 1px var(--pink)}
-
-/* ── Voice mode ─────────────────────────────────────────────── */
-.voice{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
-  padding:0 18px calc(env(safe-area-inset-bottom) + 14px)}
-body.mode-chat .voice{display:none}
-.caption{width:100%;max-height:34vh;overflow-y:auto;text-align:center;margin-bottom:6px}
-.heard{font-size:12px;font-style:italic;color:#9a77b8;margin-bottom:6px;min-height:1em}
-.said{font-size:17px;line-height:1.45;color:#F6D6F0;text-shadow:0 1px 6px #000}
-.links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
-.chip{display:inline-block;max-width:220px;padding:6px 12px;border-radius:14px;background:rgba(26,10,42,.85);
-  border:1px solid #443366;color:#CC88FF;font-size:12px;text-decoration:none;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip.map{color:#FF66DD;border-color:var(--pink)}
-.ring-wrap{position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center}
-#ring{position:absolute;inset:-20px;width:240px;height:240px;pointer-events:none}
-.mic{position:relative;width:88px;height:88px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#3a1040,#14061e);
-  border:2px solid var(--ring);box-shadow:0 0 24px var(--ring);display:flex;align-items:center;justify-content:center;
-  transition:border-color .3s,box-shadow .3s,transform .1s}
-.mic:active{transform:scale(.94)}
-.mic svg{width:36px;height:36px;fill:#FFB8EE}
-.mic .ic-stop{display:none}
-body.state-listening .mic .ic-mic{display:none}
-body.state-listening .mic .ic-stop,body.state-speaking .mic .ic-stop{display:block}
-body.state-speaking .mic .ic-mic{display:none}
-.state-label{margin-top:2px;font-size:15px;font-weight:600;color:var(--ring);letter-spacing:1px;transition:color .3s}
-.hands{margin-top:10px;font-size:12px;color:#8a6aa6;display:flex;align-items:center;gap:6px}
-.hands input{accent-color:var(--pink)}
-
-/* ── Chat mode ──────────────────────────────────────────────── */
-.chat{position:relative;z-index:1;flex:1;display:none;flex-direction:column;min-height:0}
-body.mode-chat .chat{display:flex}
-.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
-.bubble{max-width:88%;padding:11px 15px;border-radius:20px;font-size:15px;line-height:1.5;word-wrap:break-word;white-space:pre-wrap}
-.u{background:rgba(42,16,58,.9);border:1px solid #3A2050;align-self:flex-end;color:#E0C8F5;border-bottom-right-radius:4px}
-.n{background:rgba(15,15,32,.92);border:1px solid rgba(204,68,170,.25);align-self:flex-start;color:#F2C8EA;border-bottom-left-radius:4px}
-.nm{font-size:10px;color:var(--pink);font-weight:700;margin-bottom:4px;letter-spacing:2px}
-.src{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;white-space:normal}
-.src a{display:block;color:#A060D0;margin-top:3px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.n .chip{margin-top:8px}
-.typing{align-self:flex-start;display:flex;gap:5px;padding:12px 16px;border-radius:18px;background:rgba(15,15,32,.92);border:1px solid rgba(204,68,170,.25)}
-.typing i{width:7px;height:7px;border-radius:50%;background:#7B21CA;animation:bob 1s infinite}
-.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
-@keyframes bob{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
-.reminder{align-self:center;background:#1A0520;border:1px solid var(--pink);border-radius:14px;padding:10px 16px;color:#FF88CC;font-size:14px;text-align:center;max-width:90%}
-.bar{display:flex;gap:8px;align-items:center;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);
-  background:rgba(10,10,24,.92);border-top:1px solid var(--line)}
-#inp{flex:1;min-width:0;background:#080810;border:1px solid var(--line);border-radius:22px;padding:12px 16px;color:var(--lav);
-  font-size:16px;outline:none;-webkit-appearance:none}
-#inp:focus{border-color:#663377}
-#inp::placeholder{color:#4a3060}
-.sbtn{width:44px;height:44px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:#1A0A2A;border:1px solid #553366;color:#CC44FF;font-size:20px}
-.sbtn svg{width:22px;height:22px;fill:#553366}
-.spk.on{border-color:var(--pink);background:#2A0A2A}
-.spk.on svg{fill:#FF88DD}
-
-/* Voice-mode toast for reminders */
-.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:5;
-  background:#1A0520;border:1px solid var(--pink);border-radius:14px;padding:10px 16px;color:#FF88CC;font-size:14px;max-width:90%}
-
-/* ── Settings (browser-only version) ───────────────────────── */
-.gear{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+.sub{font-size:11px;color:#9a77b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+.modes{position:relative;display:flex;background:rgba(8,8,16,.75);border:1px solid var(--line);border-radius:22px;padding:3px}
+.modes::before{content:"";position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:18px;
+  background:#2A0A2A;box-shadow:inset 0 0 0 1px var(--pink),0 0 12px rgba(204,68,170,.35);
+  transition:transform .4s var(--spring)}
+body.mode-voice .modes::before{transform:translateX(100%)}
+.mode{position:relative;z-index:1;min-width:64px;padding:9px 14px;border-radius:18px;font-size:13px;color:var(--dim);transition:color .3s var(--ease)}
+.mode.on{color:#FF88DD}
+.gear{width:40px;height:40px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:rgba(8,8,16,.75);border:1px solid var(--line)}
 .gear svg{width:20px;height:20px;fill:#AA77CC}
 .gear[hidden]{display:none}
-.sheet{position:fixed;inset:0;z-index:10;background:rgba(5,5,12,.7);backdrop-filter:blur(6px);
-  display:flex;align-items:flex-end;justify-content:center}
-.sheet[hidden]{display:none}
+
+/* ── Mood / voice / install pills ───────────────────────────── */
+.moodbar{position:fixed;z-index:4;right:0;top:var(--top-h);display:flex;gap:8px;padding:6px 14px}
+.mood-btn{display:flex;align-items:center;gap:6px;min-height:36px;padding:7px 13px;border-radius:18px;font-size:13px;color:#F2C8EA;
+  background:rgba(8,8,16,.72);border:1px solid var(--line);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.mood-btn span,.mood-picker span{font-size:16px}
+.install{color:#FF88DD;border-color:var(--pink);animation:glow 2.4s ease-in-out infinite}
+.install[hidden]{display:none}
+@keyframes glow{0%,100%{box-shadow:0 0 0 rgba(204,68,170,0)}50%{box-shadow:0 0 14px rgba(204,68,170,.5)}}
+
+/* Pop-up menus and the settings sheet animate in and out smoothly */
+.mood-picker,.voice-picker{position:absolute;right:14px;top:48px;padding:8px;background:rgba(15,15,32,.97);border:1px solid var(--line);
+  border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.6);transform-origin:top right;
+  opacity:1;transform:none;transition:opacity .22s var(--ease),transform .28s var(--spring),display .28s allow-discrete,overlay .28s allow-discrete}
+.mood-picker[hidden],.voice-picker[hidden]{display:none;opacity:0;transform:scale(.92) translateY(-6px)}
+@starting-style{.mood-picker,.voice-picker{opacity:0;transform:scale(.92) translateY(-6px)}}
+.mood-picker{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:240px}
+.mood-picker button{display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 10px;border-radius:12px;font-size:14px;color:#CFA8E8;border:1px solid transparent}
+.mood-picker button.on,.voice-picker button.on{border-color:var(--pink);background:#2A0A2A;color:#FF88DD}
+.voice-picker{display:flex;flex-direction:column;gap:4px;width:280px}
+.voice-picker button{display:flex;align-items:center;gap:10px;min-height:52px;padding:9px 10px;border-radius:12px;text-align:left;border:1px solid transparent;color:#CFA8E8}
+.voice-picker button span{font-size:22px}
+.voice-picker button div{flex:1;min-width:0;display:flex;flex-direction:column}
+.voice-picker b{font-size:14px;font-weight:600}
+.voice-picker small{font-size:11px;color:#7a5a96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice-picker i{font-style:normal;font-size:11px;color:#7a5a96}
+.voice-picker .studio{display:flex;gap:8px;align-items:center;font-size:12px;color:#9a77b8;padding:10px 6px 2px;border-top:1px solid var(--line);margin-top:4px}
+.voice-picker .studio input,.hands input{accent-color:var(--pink);width:18px;height:18px}
+
+/* ── Views: Voice and Chat cross-fade instead of jumping ────── */
+.view{position:fixed;left:0;right:0;top:var(--top-h);bottom:0;z-index:2;display:flex;flex-direction:column;
+  transition:opacity .4s var(--ease),transform .45s var(--ease),visibility 0s linear 0s}
+body.mode-chat .voice,body.mode-voice .chat{opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .3s var(--ease),transform .35s var(--ease),visibility 0s linear .35s}
+body.mode-chat .voice{transform:translateY(24px) scale(.98)}
+body.mode-voice .chat{transform:translateY(-12px)}
+
+/* ── Voice mode ─────────────────────────────────────────────── */
+.voice{justify-content:flex-end;align-items:center;padding:0 18px calc(env(safe-area-inset-bottom) + 14px)}
+.caption{width:100%;max-height:34vh;overflow-y:auto;text-align:center;margin-bottom:6px;scrollbar-width:none}
+.caption::-webkit-scrollbar{display:none}
+.heard{font-size:12px;font-style:italic;color:#9a77b8;margin-bottom:6px;min-height:1em;transition:opacity .3s}
+.said{font-size:17px;line-height:1.45;color:#F6D6F0;text-shadow:0 1px 6px #000}
+.said.fresh{animation:rise .5s var(--ease)}
+.said .w{opacity:0;animation:word .35s var(--ease) forwards}
+@keyframes word{from{opacity:0;filter:blur(3px);transform:translateY(3px)}to{opacity:1;filter:none;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;max-width:240px;min-height:34px;padding:7px 13px;border-radius:17px;background:rgba(26,10,42,.85);
+  border:1px solid #443366;color:#CC88FF;font-size:13px;text-decoration:none;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:rise .4s var(--ease) both}
+.chip.map{color:#FF66DD;border-color:var(--pink)}
+.ring-wrap{position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center}
+#ring{position:absolute;inset:-20px;width:240px;height:240px;pointer-events:none}
+.mic{position:relative;width:92px;height:92px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#3a1040,#14061e);
+  border:2px solid var(--ring);box-shadow:0 0 24px var(--ring);display:flex;align-items:center;justify-content:center;
+  transition:border-color .4s var(--ease),box-shadow .4s var(--ease),transform .2s var(--spring)}
+.mic:active{transform:scale(.92)}
+.mic svg{position:absolute;width:38px;height:38px;fill:#FFB8EE;transition:opacity .25s var(--ease),transform .3s var(--spring)}
+.mic .ic-stop{opacity:0;transform:scale(.5) rotate(-45deg)}
+body.state-listening .mic .ic-mic,body.state-speaking .mic .ic-mic{opacity:0;transform:scale(.5)}
+body.state-listening .mic .ic-stop,body.state-speaking .mic .ic-stop{opacity:1;transform:none}
+.mic::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--ring);opacity:0;pointer-events:none}
+body.state-listening .mic::after{animation:ripple 1.6s var(--ease) infinite}
+@keyframes ripple{from{opacity:.7;transform:scale(1)}to{opacity:0;transform:scale(1.6)}}
+.state-label{margin-top:2px;font-size:15px;font-weight:600;color:var(--ring);letter-spacing:1px;transition:color .4s var(--ease)}
+.hands{margin-top:10px;font-size:13px;color:#8a6aa6;display:flex;align-items:center;gap:8px;min-height:32px}
+
+/* Suggestion chips (both modes) */
+.suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 8px;scroll-snap-type:x proximity;
+  -webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.suggest::-webkit-scrollbar{display:none}
+.suggest button{flex-shrink:0;scroll-snap-align:start;min-height:36px;padding:8px 14px;border-radius:18px;font-size:13px;color:#E6C2F2;
+  background:rgba(26,10,42,.82);border:1px solid #443366;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:rise .45s var(--ease) both}
+.suggest button:nth-child(2){animation-delay:.05s}.suggest button:nth-child(3){animation-delay:.1s}
+.suggest button:nth-child(4){animation-delay:.15s}.suggest button:nth-child(5){animation-delay:.2s}
+.voice .suggest{width:100%;justify-content:flex-start;margin-bottom:4px}
+.suggest[hidden]{display:none}
+
+/* ── Chat mode ──────────────────────────────────────────────── */
+.chat{min-height:0}
+.msgs{flex:1;overflow-y:auto;padding:54px 14px 14px;display:flex;flex-direction:column;gap:10px;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;scroll-behavior:smooth}
+.bubble{max-width:86%;padding:11px 15px;border-radius:20px;font-size:15px;line-height:1.5;word-wrap:break-word;white-space:pre-wrap;
+  animation:pop .42s var(--spring) both;transform-origin:bottom left}
+.bubble.u{transform-origin:bottom right}
+.bubble.still{animation:none}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+.u{background:rgba(42,16,58,.9);border:1px solid #3A2050;align-self:flex-end;color:#E0C8F5;border-bottom-right-radius:6px}
+.n{background:rgba(15,15,32,.92);border:1px solid rgba(204,68,170,.25);align-self:flex-start;color:#F2C8EA;border-bottom-left-radius:6px;
+  transition:border-color .6s var(--ease),box-shadow .6s var(--ease)}
+.nm{font-size:10px;color:var(--pink);font-weight:700;margin-bottom:4px;letter-spacing:2px}
+.nm .me{margin-left:6px;letter-spacing:0}
+.src{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12px;white-space:normal}
+.src a{display:block;color:#A060D0;margin-top:4px;padding:2px 0;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n .chip{margin-top:8px}
+.acts{display:flex;gap:4px;margin:6px -6px -6px;white-space:normal}
+.acts button{min-height:32px;padding:4px 10px;border-radius:14px;font-size:12px;color:#8a6aa6}
+.acts button:active{background:#1A0A2A}
+.typing{align-self:flex-start;display:flex;gap:5px;padding:13px 16px;border-radius:18px;background:rgba(15,15,32,.92);
+  border:1px solid rgba(204,68,170,.25);animation:pop .3s var(--ease) both}
+.typing i{width:7px;height:7px;border-radius:50%;background:#7B21CA;animation:bob 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bob{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
+.reminder{align-self:center;background:#1A0520;border:1px solid var(--pink);border-radius:14px;padding:10px 16px;color:#FF88CC;font-size:14px;text-align:center;max-width:90%;animation:pop .4s var(--spring) both}
+.composer{background:rgba(10,10,24,.9);border-top:1px solid var(--line);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  padding:8px 12px calc(env(safe-area-inset-bottom) + 10px)}
+.chat .suggest{padding-top:2px}
+.bar{display:flex;gap:8px;align-items:center}
+#inp{flex:1;min-width:0;min-height:46px;background:#080810;border:1px solid var(--line);border-radius:23px;padding:12px 16px;color:var(--lav);
+  font-size:16px;outline:none;-webkit-appearance:none;transition:border-color .25s var(--ease),box-shadow .25s var(--ease)}
+#inp:focus{border-color:#7a3a90;box-shadow:0 0 0 3px rgba(204,68,170,.15)}
+#inp::placeholder{color:#5a4070}
+.sbtn{width:46px;height:46px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:#1A0A2A;border:1px solid #553366;color:#CC44FF;font-size:20px}
+.sbtn svg{width:22px;height:22px;fill:#7a5a96;transition:fill .25s}
+.spk.on{border-color:var(--pink);background:#2A0A2A}
+.spk.on svg{fill:#FF88DD}
+.send{transition:transform .2s var(--spring),background-color .25s,opacity .25s}
+.send:disabled{opacity:.4}
+.send:not(:disabled){background:#3A0A3A;border-color:var(--pink);color:#FF99EE}
+
+/* Toasts */
+.toast{position:fixed;left:50%;top:calc(var(--top-h) + 52px);z-index:8;transform:translateX(-50%);
+  background:rgba(26,5,32,.96);border:1px solid var(--pink);border-radius:16px;padding:10px 16px;color:#FF88CC;font-size:14px;
+  max-width:90%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.5);animation:toast-in .4s var(--spring) both}
+.toast.out{animation:toast-out .3s var(--ease) forwards}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,-10px) scale(.95)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes toast-out{to{opacity:0;transform:translate(-50%,-8px)}}
+
+/* ── Settings sheet ────────────────────────────────────────── */
+.sheet{position:fixed;inset:0;z-index:10;background:rgba(5,5,12,.7);display:flex;align-items:flex-end;justify-content:center;
+  opacity:1;transition:opacity .3s var(--ease),display .35s allow-discrete,overlay .35s allow-discrete}
+.sheet[hidden]{display:none;opacity:0}
+@starting-style{.sheet{opacity:0}.sheet .sheet-card{transform:translateY(100%)}}
 .sheet-card{width:100%;max-width:480px;background:#0F0F20;border:1px solid var(--line);border-bottom:none;
-  border-radius:22px 22px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:12px}
+  border-radius:24px 24px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;gap:12px;
+  transition:transform .4s var(--ease);max-height:90dvh;overflow-y:auto}
+.sheet[hidden] .sheet-card{transform:translateY(100%)}
+.grab{width:40px;height:5px;border-radius:3px;background:#3a2a4a;align-self:center;margin-bottom:4px}
 .sheet-title{font-size:13px;letter-spacing:3px;color:var(--pink);font-weight:700}
 .sheet-card label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9a77b8}
-.sheet-card input{background:#080810;border:1px solid var(--line);border-radius:12px;padding:11px 13px;color:var(--lav);font-size:16px;outline:none}
-.sheet-card input:focus{border-color:#663377}
+.sheet-card input{background:#080810;border:1px solid var(--line);border-radius:12px;padding:12px 13px;color:var(--lav);font-size:16px;outline:none;
+  transition:border-color .25s var(--ease)}
+.sheet-card input:focus{border-color:#7a3a90}
 .hint{font-size:12px;color:#7a5a96;margin-top:-6px}
 .hint a{color:#CC66EE}
 .sheet-row{display:flex;gap:10px;margin-top:4px}
-.sheet-row button{flex:1;padding:12px;border-radius:14px;font-size:15px}
+.sheet-row button{flex:1;min-height:46px;padding:12px;border-radius:14px;font-size:15px}
 .primary{background:#2A0A2A;border:1px solid var(--pink);color:#FF88DD}
 .ghost{border:1px solid var(--line);color:#9a77b8}
-.moodbar{gap:8px}
-.install{color:#FF88DD;border-color:var(--pink)}
-.install[hidden]{display:none}
-body.mode-chat .msgs{padding-top:48px}
-.voice-picker{position:absolute;right:14px;top:36px;display:flex;flex-direction:column;gap:4px;padding:8px;width:270px;
-  background:rgba(15,15,32,.97);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
-.voice-picker[hidden]{display:none}
-.voice-picker button{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;text-align:left;border:1px solid transparent;color:#CFA8E8}
-.voice-picker button span{font-size:20px}
-.voice-picker button div{flex:1;min-width:0;display:flex;flex-direction:column}
-.voice-picker b{font-size:13px;font-weight:600}
-.voice-picker small{font-size:11px;color:#7a5a96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.voice-picker i{font-style:normal;font-size:11px;color:#7a5a96}
-.voice-picker button.on{border-color:var(--pink);background:#2A0A2A;color:#FF88DD}
-.voice-picker .studio{display:flex;gap:8px;align-items:center;font-size:12px;color:#9a77b8;padding:8px 6px 2px;border-top:1px solid var(--line);margin-top:4px}
-.voice-picker .studio input{accent-color:var(--pink)}
 
-/* Moods in Chat: the avatar acts out the mood and Nova's bubbles take its colour */
-body[data-mood] .avatar{transition:border-color .5s,box-shadow .5s}
+/* ── Moods in Chat: the avatar acts out the mood, bubbles take its colour ── */
 body[data-mood=happy] .avatar{border-color:#FFC85A;box-shadow:0 0 14px #FFC85A;animation:av-bounce 1s ease-in-out infinite}
 body[data-mood=flirty] .avatar{border-color:#FF5FA8;box-shadow:0 0 14px #FF5FA8;animation:av-sway 2.4s ease-in-out infinite}
 body[data-mood=seduced] .avatar{border-color:#D24BFF;animation:av-glow 2.6s ease-in-out infinite}
@@ -175,4 +238,18 @@ body[data-mood=flirty] .n{border-color:rgba(255,95,168,.55)}
 body[data-mood=seduced] .n{border-color:rgba(210,75,255,.6);box-shadow:0 0 14px rgba(210,75,255,.25)}
 body[data-mood=angry] .n{border-color:rgba(255,42,58,.6)}
 body[data-mood=sad] .n{border-color:rgba(111,168,255,.5)}
-.nm .me{margin-left:6px;letter-spacing:0}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.12s!important}
+}
+
+/* In Voice mode the pills sit either side of the mic: within thumb reach, and never over Nova's face */
+body.mode-voice .moodbar{top:auto;left:0;bottom:calc(env(safe-area-inset-bottom) + 160px);justify-content:space-between;padding:0 16px;
+  pointer-events:none}
+body.mode-voice .moodbar>button{pointer-events:auto}
+body.mode-voice .moodbar>div{pointer-events:auto}
+body.mode-voice .install{position:fixed;left:14px;top:calc(var(--top-h) + 4px)}
+body.mode-voice .mood-picker,body.mode-voice .voice-picker{top:auto;bottom:46px;transform-origin:bottom right}
+body.mode-voice .voice-picker{right:auto;left:16px;transform-origin:bottom left}
+body.mode-voice .mood-picker{right:16px}
+.moodbar{transition:opacity .3s var(--ease)}

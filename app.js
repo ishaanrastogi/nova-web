@@ -2,6 +2,18 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const body = document.body;
+const buzz = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) {} };   // light haptic tap
+
+// Keep the views just under the header, whatever its height (notches, font size…)
+const topBar = document.querySelector(".top");
+const fitTop = () => document.documentElement.style.setProperty("--top-h", topBar.offsetHeight + "px");
+new ResizeObserver(fitTop).observe(topBar); fitTop();
+
+function toast(text, ms = 2600) {
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
+  body.appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, ms);
+}
 
 // ── States (same as the Mac app's NovaWindow.STATES) ─────────────────────────
 const STATES = {
@@ -85,10 +97,10 @@ function setMode(m) {
   body.classList.toggle("mode-voice", m === "voice");
   $("modeChat").classList.toggle("on", m === "chat");
   $("modeVoice").classList.toggle("on", m === "voice");
-  if (m === "chat") { stopListening(true); scrollMsgs(); }
+  if (m === "chat") { stopListening(true); scrollMsgs(true); }
 }
-$("modeChat").onclick = () => setMode("chat");
-$("modeVoice").onclick = () => setMode("voice");
+$("modeChat").onclick = () => { if (mode !== "chat") { buzz(); setMode("chat"); } };
+$("modeVoice").onclick = () => { if (mode !== "voice") { buzz(); setMode("voice"); } };
 
 // ── Socket ──────────────────────────────────────────────────────────────────
 // Two ways to reach Nova's brain: the Flask server (socket.io) or, on GitHub
@@ -117,6 +129,7 @@ if (window.NovaBrain) {
 let origin = null, interrupted = false, pending = 0;   // "chat" or "voice": where the pending question came from
 function ask(text, from) {
   origin = from;
+  $("vSuggest").hidden = true;
   addMsg("u", text);
   pending++; showTyping();
   setState("thinking");
@@ -129,7 +142,6 @@ on("nova_reply", d => {
   if (d.heard) { addMsg("u", d.heard); $("heard").textContent = "You: " + d.heard; }
   NovaMood.fromReply(d.mood_tag);
   addMsg("n", d.text, d.sources || [], d.map_url);
-  if (pending) showTyping();
   showCaption(d.text, d.sources || [], d.map_url);
   const bye = d.mood === "bye";
   const talk = origin === "voice" || speakReplies;
@@ -157,16 +169,17 @@ on("reminder", d => {
   const div = document.createElement("div");
   div.className = "reminder"; div.textContent = "⏰ " + d.text;
   $("msgs").appendChild(div); scrollMsgs();
-  if (mode === "voice") {
-    const t = document.createElement("div"); t.className = "toast"; t.textContent = "⏰ " + d.text;
-    body.appendChild(t); setTimeout(() => t.remove(), 8000);
-  }
+  if (mode === "voice") toast("⏰ " + d.text, 8000);
+  buzz([60, 80, 60]);
   if ("Notification" in window && Notification.permission === "granted") new Notification("Nova", { body: d.text });
   say(d.text);
 });
 
 // ── Chat UI ─────────────────────────────────────────────────────────────────
-function scrollMsgs() { const m = $("msgs"); m.scrollTop = m.scrollHeight; }
+function scrollMsgs(instant) {
+  const m = $("msgs");
+  requestAnimationFrame(() => m.scrollTo({ top: m.scrollHeight, behavior: instant ? "auto" : "smooth" }));
+}
 function linkList(sources, mapUrl) {
   const frag = document.createDocumentFragment();
   sources.slice(0, 3).forEach(s => {
@@ -180,32 +193,96 @@ function mapChip(url) {
   const a = document.createElement("a"); a.className = "chip map"; a.href = url; a.target = "_blank"; a.rel = "noopener";
   a.textContent = "🗺 Open in Google Maps"; return a;
 }
-function addMsg(who, text, sources = [], mapUrl = null) {
+// Chat history is kept on this device, so Nova remembers the conversation after a reload.
+const HISTORY_MAX = 60;
+let history = [];
+try { history = JSON.parse(localStorage.getItem("nova-chat") || "[]"); } catch (_) { history = []; }
+const saveHistory = () => { try { localStorage.setItem("nova-chat", JSON.stringify(history.slice(-HISTORY_MAX))); } catch (_) {} };
+
+function addMsg(who, text, sources = [], mapUrl = null, opts = {}) {
   const d = document.createElement("div");
-  d.className = "bubble " + who;
+  d.className = "bubble " + who + (opts.still ? " still" : "");
+  const emoji = opts.emoji || NovaMood.MOODS[NovaMood.current()].emoji;
   if (who === "n") {
     const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = "NOVA";
-    const em = document.createElement("span"); em.className = "me"; em.textContent = NovaMood.MOODS[NovaMood.current()].emoji;
+    const em = document.createElement("span"); em.className = "me"; em.textContent = emoji;
     nm.appendChild(em); d.appendChild(nm);
   }
   d.appendChild(document.createTextNode(text));
   const links = linkList(sources);
   if (links.childNodes.length) { const s = document.createElement("div"); s.className = "src"; s.appendChild(links); d.appendChild(s); }
   if (mapUrl) d.appendChild(mapChip(mapUrl));
-  $("msgs").appendChild(d); scrollMsgs();
+  if (who === "n" && !opts.welcome) {
+    const acts = document.createElement("div"); acts.className = "acts";
+    const play = document.createElement("button"); play.type = "button"; play.textContent = "🔊 Replay";
+    play.onclick = () => { buzz(); unlockSpeech(); setState("speaking"); say(text, () => setState("idle")); };
+    const copy = document.createElement("button"); copy.type = "button"; copy.textContent = "📋 Copy";
+    copy.onclick = () => { buzz(); (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast("Copied"), () => toast("Couldn't copy")); };
+    acts.append(play, copy); d.appendChild(acts);
+  }
+  const typing = $("typing");
+  $("msgs").insertBefore(d, typing && !opts.still ? typing : null);
+  if (!opts.still && !opts.welcome) { history.push({ who, text, sources, mapUrl, emoji }); saveHistory(); }
+  if (!opts.still) scrollMsgs();
+  paintSuggest();
+}
+
+function welcome() {
+  addMsg("n", "Hello sir! I'm Nova, your personal AI. Type to me here, tap a suggestion below, or switch to Voice to talk.", [], null, { welcome: true, emoji: "👋" });
+}
+function restoreHistory() {
+  if (!history.length) { welcome(); return; }
+  history.slice(-HISTORY_MAX).forEach(h => addMsg(h.who, h.text, h.sources || [], h.mapUrl, { still: true, emoji: h.emoji }));
+  scrollMsgs(true);
+}
+function clearChat() {
+  history = []; saveHistory();
+  $("msgs").innerHTML = ""; welcome(); paintSuggest(); toast("Chat cleared");
+}
+
+// Suggestion chips: one tap asks Nova
+const SUGGESTIONS = [
+  ["☀️ Weather", "What's the weather today?"],
+  ["☕ Cafes nearby", "Suggest some good cafes near me"],
+  ["⏰ Reminder", "Remind me in 10 minutes to drink water"],
+  ["😂 Joke", "Tell me a joke"],
+  ["📰 News", "What's the latest news?"],
+  ["💭 Memory", "What do you know about me?"],
+];
+function fillSuggest(box, from) {
+  box.innerHTML = "";
+  SUGGESTIONS.forEach(([label, q]) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.onclick = () => { buzz(); unlockSpeech(); stopSpeaking(); if (from === "voice") $("heard").textContent = "You: " + q; ask(q, from); };
+    box.appendChild(b);
+  });
+  if (from === "chat") {
+    const c = document.createElement("button"); c.type = "button"; c.id = "clearChat"; c.textContent = "🧹 Clear chat";
+    c.onclick = () => { buzz(); if (confirm("Clear this chat? Nova's memories stay.")) clearChat(); };
+    box.appendChild(c);
+  }
+}
+function paintSuggest() {
+  const c = $("clearChat"); if (c) c.hidden = !history.length;
 }
 function showTyping() {
-  hideTyping();
+  if ($("typing")) return;
   const d = document.createElement("div"); d.className = "typing"; d.id = "typing";
   d.innerHTML = "<i></i><i></i><i></i>"; $("msgs").appendChild(d); scrollMsgs();
 }
 function hideTyping() { const t = $("typing"); if (t) t.remove(); }
 
+$("inp").addEventListener("input", () => {
+  const has = !!$("inp").value.trim();
+  $("sendBtn").disabled = !has;
+  $("cSuggest").hidden = has;            // tidy the composer while typing
+});
 $("form").addEventListener("submit", e => {
   e.preventDefault();
   const inp = $("inp"), t = inp.value.trim();
   if (!t) return;
-  inp.value = "";
+  buzz();
+  inp.value = ""; $("sendBtn").disabled = true; $("cSuggest").hidden = false;
   unlockSpeech();
   stopSpeaking();
   ask(t, "chat");
@@ -215,13 +292,22 @@ let speakReplies = localStorage.getItem("nova-speak") === "1";
 function paintSpeak() { $("speakToggle").classList.toggle("on", speakReplies); }
 $("speakToggle").onclick = () => {
   speakReplies = !speakReplies; localStorage.setItem("nova-speak", speakReplies ? "1" : "0");
-  paintSpeak(); unlockSpeech(); if (!speakReplies) stopSpeaking();
+  paintSpeak(); unlockSpeech(); buzz(); if (!speakReplies) stopSpeaking();
+  toast(speakReplies ? "🔊 Nova will read replies aloud" : "🔇 Replies stay silent", 1800);
 };
 paintSpeak();
 
 // ── Voice caption ───────────────────────────────────────────────────────────
 function showCaption(text, sources, mapUrl) {
-  $("said").textContent = text;
+  const said = $("said"); said.innerHTML = "";
+  const words = text.split(/(\s+)/);
+  const step = Math.max(12, Math.min(45, 1800 / Math.max(1, words.length)));   // longer replies reveal faster
+  let i = 0;
+  words.forEach(w => {
+    if (/^\s+$/.test(w)) { said.appendChild(document.createTextNode(w)); return; }
+    const sp = document.createElement("span"); sp.className = "w"; sp.textContent = w;
+    sp.style.animationDelay = (i++ * step) + "ms"; said.appendChild(sp);
+  });
   const box = $("vlinks"); box.innerHTML = "";
   if (mapUrl) box.appendChild(mapChip(mapUrl));
   sources.slice(0, 3).forEach(s => {
@@ -260,9 +346,9 @@ function startListening() {
     };
     rec.onerror = e => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        $("said").textContent = "I need microphone permission, sir. Allow it in your browser settings and tap again.";
+        toast("🎤 I need microphone permission, sir. Allow it in your browser settings and tap again.", 4500);
       } else if (e.error === "no-speech") {
-        $("said").textContent = "I didn't hear anything, sir. Tap the mic and try again.";
+        toast("I didn't hear anything, sir. Tap the mic and try again.");
       }
     };
     rec.onend = () => {
@@ -276,7 +362,7 @@ function startListening() {
   }
   // Fallback: record audio and let the server transcribe it.
   if (window.NovaBrain || !navigator.mediaDevices || !window.MediaRecorder) {
-    $("said").textContent = "Voice input isn't supported in this browser, sir. Try Chrome or Safari, or use Chat.";
+    toast("Voice input isn't supported in this browser, sir. Try Chrome or Safari, or use Chat.", 4500);
     return;
   }
   navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
@@ -294,7 +380,7 @@ function startListening() {
     };
     recorder.start(); setState("listening");
     recTimer = setTimeout(() => recorder && recorder.stop(), 15000);
-  }).catch(() => { $("said").textContent = "I need microphone permission, sir."; setState("idle"); });
+  }).catch(() => { toast("🎤 I need microphone permission, sir.", 4000); setState("idle"); });
 }
 function stopListening(cancel) {
   if (rec) { if (cancel) rec.abort(); else rec.stop(); }
@@ -302,7 +388,7 @@ function stopListening(cancel) {
 }
 
 $("micBtn").onclick = () => {
-  unlockSpeech();
+  unlockSpeech(); buzz(12);
   if (state === "listening") { stopListening(false); return; }
   if (state === "speaking" || state === "bye") { interrupted = true; stopSpeaking(); setState("idle"); return; }
   if (state === "thinking") return;
@@ -348,6 +434,9 @@ $("installBtn").onclick = async () => {
 };
 window.addEventListener("appinstalled", () => { $("installBtn").hidden = true; });
 
+fillSuggest($("vSuggest"), "voice");
+fillSuggest($("cSuggest"), "chat");
+restoreHistory();
 setMode(mode);
 window.novaDebug = { setState, ask };   // handy for testing from the console
 

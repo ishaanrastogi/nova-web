@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#0D0D1A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,6 +22,7 @@
   <img class="nova-img" id="imgA" src="./listen.jpg" alt="">
   <img class="nova-img hidden" id="imgB" src="./listen.jpg" alt="">
   <div class="shade"></div>
+  <img class="chatbg" src="./chatbg.jpg" alt="">
 </div>
 <!-- Mood effects layer (hearts, sparkles, tears…), shown in both Voice and Chat -->
 <canvas class="fx" id="fx"></canvas>
@@ -51,7 +52,8 @@
 </div>
 
 <!-- Voice mode -->
-<section class="voice" id="voice">
+<section class="view voice" id="voice">
+  <div class="suggest" id="vSuggest"></div>
   <div class="caption" id="caption">
     <div class="heard" id="heard"></div>
     <div class="said" id="said">Tap the mic and talk to me, sir.</div>
@@ -71,22 +73,24 @@
 </section>
 
 <!-- Chat mode -->
-<section class="chat" id="chat">
-  <div class="msgs" id="msgs">
-    <div class="bubble n"><div class="nm">NOVA</div>Hello sir. I'm Nova, your personal AI. Type below, or switch to Voice to talk.</div>
-  </div>
+<section class="view chat" id="chat">
+  <div class="msgs" id="msgs"></div>
+  <div class="composer">
+  <div class="suggest" id="cSuggest"></div>
   <form class="bar" id="form" autocomplete="off">
     <button type="button" class="sbtn spk" id="speakToggle" aria-label="Read replies aloud" title="Read replies aloud">
       <svg viewBox="0 0 24 24"><path d="M3 10v4h4l5 4V6L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
     </button>
     <input id="inp" type="text" placeholder="Ask Nova anything…" enterkeyhint="send" autocorrect="on">
-    <button type="submit" class="sbtn send" aria-label="Send">↑</button>
+    <button type="submit" class="sbtn send" id="sendBtn" aria-label="Send" disabled>↑</button>
   </form>
+  </div>
 </section>
 
 <!-- Settings (only used when Nova runs in the browser, e.g. on GitHub Pages) -->
 <div class="sheet" id="sheet" hidden>
   <form class="sheet-card" id="settingsForm" autocomplete="off">
+    <div class="grab"></div>
     <div class="sheet-title">NOVA SETTINGS</div>
     <label>Groq API key
       <input id="setKey" type="password" placeholder="gsk_…" autocapitalize="off" spellcheck="false">

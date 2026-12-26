@@ -21,7 +21,7 @@ function stamp(d) { const p = n => String(n).padStart(2, "0"); return `${d.getFu
 function begin(which) {
   const s = cams.stream(which); if (!s || active[which]) return;
   const type = mime();
-  const rec = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2500000 });
+  const rec = new MediaRecorder(s, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: which === "rear" ? 6000000 : 2500000 });
   const entry = { rec, chunks: [], started: new Date() };
   rec.ondataavailable = e => { if (e.data && e.data.size) entry.chunks.push(e.data); };
   rec.onstop = () => {

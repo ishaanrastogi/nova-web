@@ -4,12 +4,19 @@ import { set, state } from "./state.js";
 
 const streams = { front: null, rear: null };
 const FACING = { front: "user", rear: "environment" };
+// Recording quality: road camera 1080p, front camera 720p ("ideal": the phone gives the closest it can)
+const SIZE = { rear: { width: { ideal: 1920 }, height: { ideal: 1080 } }, front: { width: { ideal: 1280 }, height: { ideal: 720 } } };
+export function resolution(which) {
+  const s = streams[which]; if (!s) return "";
+  const st = s.getVideoTracks()[0].getSettings(), h = Math.min(st.width || 0, st.height || 0);
+  return h ? h + "p" : "";
+}
 
 export async function open(which, video) {
   if (streams[which]) return true;
   set("cams." + which, "opening");
   const other = which === "front" ? "rear" : "front";
-  const constraints = { audio: false, video: { facingMode: { exact: FACING[which] }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } };
+  const constraints = { audio: false, video: { facingMode: { exact: FACING[which] }, ...SIZE[which], frameRate: { ideal: 30, max: 30 } } };
   try {
     let s;
     try { s = await navigator.mediaDevices.getUserMedia(constraints); }

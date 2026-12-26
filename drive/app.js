@@ -165,6 +165,7 @@ document.querySelectorAll(".cam").forEach(sec => {
       return;
     }
     recorder.cameraOpened(which); paintRec();
+    const res = cams.resolution(which); sec.querySelector(".ph b").textContent = (which === "rear" ? "Road camera" : "Front camera") + (res ? " · " + res : "");
     msg.textContent = "Loading on-device recognition…";
     try { which === "rear" ? await vision.initRear() : await vision.initFront(); msg.textContent = ""; }
     catch (e) { msg.textContent = ""; st.textContent = "recognition unavailable"; console.warn(e); }

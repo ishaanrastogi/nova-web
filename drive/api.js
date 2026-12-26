@@ -20,7 +20,8 @@ async function check(r) {
   if (r.ok) return r;
   let msg = "HTTP " + r.status;
   try {
-    const d = await r.clone().json();     // Groq: error.message · TomTom: detailedError.message / errorText / error.description
+    const raw = await r.clone().text(); let d = {};
+    try { d = JSON.parse(raw); } catch (_) { const m = raw.match(/<(?:message|errorText|description)>([^<]+)</i); d = { message: m ? m[1] : raw.replace(/<[^>]+>/g, " ").trim().slice(0, 160) }; }     // Groq: error.message · TomTom: detailedError.message / errorText / error.description
     const m = (d.error && (d.error.message || d.error.description || (typeof d.error === "string" && d.error))) ||
               (d.detailedError && d.detailedError.message) || d.errorText || d.message;
     if (m) msg = m + " (HTTP " + r.status + ")";
@@ -60,8 +61,9 @@ export async function tomtom(path, params = {}) {
 }
 export function trafficTileUrl() {
   const c = cfg(), path = "/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png";
-  if (c.backend) return c.backend + "/tomtom" + path + "?thickness=8&t=" + encodeURIComponent(c.token);
-  if (c.tomtom) return "https://api.tomtom.com" + path + "?thickness=8&key=" + encodeURIComponent(c.tomtom);
+  // No "thickness": TomTom rejects it with the relative0 / relative0-dark styles (HTTP 400)
+  if (c.backend) return c.backend + "/tomtom" + path + "?t=" + encodeURIComponent(c.token);
+  if (c.tomtom) return "https://api.tomtom.com" + path + "?key=" + encodeURIComponent(c.tomtom);
   return null;
 }
 // A real check that TomTom accepts the key, for search/routing and for the traffic tiles (two separate APIs)

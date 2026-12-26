@@ -37,7 +37,7 @@ export function refreshTraffic() {
     traffic.on("tileerror", ev => {
       if (told) return; told = true;
       fetch(ev.tile.src).then(async r => {
-        let m = "HTTP " + r.status; try { const d = await r.json(); m = ((d.detailedError && d.detailedError.message) || d.errorText || m) + " (HTTP " + r.status + ")"; } catch (_) {}
+        let m = "HTTP " + r.status; try { const raw = await r.text(); let t = ""; try { const d = JSON.parse(raw); t = (d.detailedError && d.detailedError.message) || d.errorText || (d.error && d.error.description) || ""; } catch (_) { const x = raw.match(/<(?:message|errorText|description)>([^<]+)</i); t = x ? x[1] : raw.replace(/<[^>]+>/g, " ").trim().slice(0, 160); } if (t) m = t + " (HTTP " + r.status + ")"; } catch (_) {}
         emit("traffic-error", { message: m });
       }).catch(e => emit("traffic-error", { message: e.message }));
     });

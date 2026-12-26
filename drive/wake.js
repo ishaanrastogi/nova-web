@@ -3,7 +3,7 @@ import { set, state, subscribe } from "./state.js";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const WAKE = /\b(hello|hi|hey|hiya)\b[\s,!.]*(nova)?[\s,!.]*/i;
-let rec = null, armed = false, awaiting = false, timer = null, onCmd = null, onWake = null, fails = 0;
+let held = false, rec = null, armed = false, awaiting = false, timer = null, onCmd = null, onWake = null, fails = 0;
 
 export const supported = !!SR;
 export function start(handlers) {
@@ -15,11 +15,11 @@ export function start(handlers) {
 export function stop() { armed = false; pause(); set("wake.status", "off"); }
 function pause() { if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch (_) {} } }
 function listen() {
-  if (!armed || rec || state.voice.speaking || document.hidden) return;
+  if (!armed || rec || state.voice.speaking || document.hidden || (held && !awaiting)) return;
   try {
     rec = new SR(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true;
     rec.onresult = heard;
-    rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { armed = false; set("wake.status", "denied"); set("permissions.mic", "denied"); } };
+    rec.onerror = e => { if (e.error === "audio-capture" && held) { set("wake.status", "mic-busy"); done(); return; } if (e.error === "not-allowed" || e.error === "service-not-allowed") { armed = false; set("wake.status", "denied"); set("permissions.mic", "denied"); } };
     rec.onend = () => { rec = null; if (armed && !document.hidden) setTimeout(listen, ++fails > 6 ? 3000 : 300); };
     rec.start(); set("wake.status", awaiting ? "listening" : "ready"); set("permissions.mic", "granted");
   } catch (_) { rec = null; }
@@ -40,6 +40,8 @@ export function begin() {
   clearTimeout(timer); timer = setTimeout(done, 10000);
   if (armed && !rec) listen();
 }
-function done() { awaiting = false; clearTimeout(timer); set("wake.status", armed ? "ready" : "off"); }
+function done() { if (held) pause(); awaiting = false; clearTimeout(timer); set("wake.status", armed ? "ready" : "off"); }
 export const resume = () => { fails = 0; listen(); };
+// Track Recording owns the microphone: the "hello" wake word pauses until it ends (tapping the orb still tries)
+export function hold(on) { held = on; if (on) { if (!awaiting) pause(); } else { fails = 0; listen(); } }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });

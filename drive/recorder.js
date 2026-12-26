@@ -1,5 +1,6 @@
 // NOVA HyperDrive recordings: ONE video with both cameras composited, plus a live overlay.
-//   Track Recording: road camera full frame + front camera inset, G-force meter animation, speed, trip/total km. No sound.
+//   Track Recording: road camera full frame + front camera inset, G-force meter animation, speed, trip/total km.
+//                    Sound = the cabin, from the phone's microphone.
 //   Calm Mode:       road camera full frame + front camera inset, speed. Sound = NOVA's voice only (not the microphone).
 // With one camera on (every iPhone), that camera fills the frame.
 // Web apps can't write into the gallery directly: iPhone → share sheet "Save Video"; Android → download (Gallery's Download album).
@@ -19,7 +20,7 @@ function pickType(withAudio) {
 }
 export const supported = () => !!window.MediaRecorder && !!HTMLCanvasElement.prototype.captureStream;
 
-let rec = null, mode = null, chunks = [], startedAt = 0, timer = null, pending = [];
+let mic = null, rec = null, mode = null, chunks = [], startedAt = 0, timer = null, pending = [];
 const listeners = new Set();
 export const onChange = fn => listeners.add(fn);
 const emit = extra => listeners.forEach(fn => fn({ recording: !!rec, startedAt, mode, ...extra }));
@@ -108,21 +109,28 @@ function draw() {
 }
 
 // ── Start / stop ──
-export function start(m) {
-  if (rec || !supported() || !MODES[m]) return false;
-  if (!cams.isOpen("front") && !cams.isOpen("rear")) return false;
+export async function start(m) {
+  if (rec || !supported() || !MODES[m]) return { ok: false };
+  if (!cams.isOpen("front") && !cams.isOpen("rear")) return { ok: false };
+  let micNote = "";
+  if (m === "track") {       // cabin sound: echo cancellation off so NOVA's voice from the speaker is kept too
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { mic = null; micNote = e.name === "NotAllowedError" ? "mic blocked" : "mic unavailable"; }
+  }
   mode = m; chunks = []; trail.length = 0; startedAt = Date.now();
   videoFor("rear"); videoFor("front");
   draw();
   const stream = canvas.captureStream(FPS);
   if (m === "calm") audio.voiceStream().getAudioTracks().forEach(t => stream.addTrack(t));
-  const type = pickType(m === "calm");
-  rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8000000, ...(m === "calm" ? { audioBitsPerSecond: 128000 } : {}) });
+  if (m === "track" && mic) mic.getAudioTracks().forEach(t => stream.addTrack(t));
+  const withAudio = stream.getAudioTracks().length > 0, type = pickType(withAudio);
+  rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8000000, ...(withAudio ? { audioBitsPerSecond: 128000 } : {}) });
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   const started = new Date(startedAt);
   rec.onstop = () => {
     clearInterval(timer); timer = null;
     stream.getVideoTracks().forEach(t => t.stop());
+    if (mic) { mic.getTracks().forEach(t => t.stop()); mic = null; }
     const t = rec.mimeType || type || "video/webm", ext = /mp4/.test(t) ? "mp4" : "webm";
     const name = `NOVA-HyperDrive_${m === "track" ? "Track" : "Calm"}_${started.getFullYear()}-${pad(started.getMonth() + 1)}-${pad(started.getDate())}_${pad(started.getHours())}-${pad(started.getMinutes())}-${pad(started.getSeconds())}.${ext}`;
     pending = chunks.length ? [new File(chunks, name, { type: t.split(";")[0] })] : [];
@@ -132,7 +140,7 @@ export function start(m) {
   timer = setInterval(draw, 1000 / FPS);
   rec.start(1000);
   set("recording", true); emit();
-  return true;
+  return { ok: true, sound: m === "calm" ? "voice" : mic ? "mic" : "none", micNote };
 }
 export function stop() { if (rec && rec.state !== "inactive") rec.stop(); }
 export const cameraOpened = () => {};     // drawing picks up cameras as they open or close

@@ -97,6 +97,7 @@ subscribe(path => {
   if (path === "route") paintRoute();
   if (path === "voice.speaking") document.body.classList.toggle("speaking", state.voice.speaking);
   if (path === "wake.status") document.body.classList.toggle("listening", state.wake.status === "listening");
+  if (path === "wake.status" && state.wake.status === "mic-busy") caption("This phone can't listen to you while Track Recording uses the microphone. Stop recording to talk to me.");
 });
 let gT = 0;
 imu.onSample(({ t, long, lat }) => {
@@ -340,24 +341,28 @@ $("recBtn").onclick = () => {
   if (recorder.isRecording()) { recorder.stop(); return; }
   $("recChooser").hidden = false;          // ask which kind of recording
 };
-document.querySelectorAll("#recChooser [data-mode]").forEach(b => b.onclick = () => {
+document.querySelectorAll("#recChooser [data-mode]").forEach(b => b.onclick = async () => {
   $("recChooser").hidden = true;
   const m = b.dataset.mode;
-  if (recorder.start(m)) {
+  if (m === "track") wake.hold(true);            // the microphone goes to the recording
+  const r = await recorder.start(m);
+  if (r.ok) {
     const n = (cams.isOpen("front") ? 1 : 0) + (cams.isOpen("rear") ? 1 : 0);
-    caption((m === "track" ? "Track Recording" : "Calm Mode") + " started" + (n > 1 ? ", both cameras." : ", " + (cams.isOpen("front") ? "front" : "road") + " camera."));
+    caption((m === "track" ? "Track Recording" : "Calm Mode") + " started" + (n > 1 ? ", both cameras" : ", " + (cams.isOpen("front") ? "front" : "road") + " camera") +
+      (m === "track" ? (r.sound === "mic" ? ", with cabin sound. Tap me to talk." : " (no sound: " + r.micNote + ").") : "."));
+    if (m === "track" && r.sound !== "mic") wake.hold(false);
     clearInterval(recTick); recTick = setInterval(() => {
       const s = Math.floor((Date.now() - recorderStart) / 1000);
       $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }, 500);
-  } else caption("Open a camera first, then record.");
+  } else { wake.hold(false); caption("Open a camera first, then record."); }
   paintRec();
 });
 $("recCancel").onclick = () => { $("recChooser").hidden = true; };
 let recorderStart = 0;
 recorder.onChange(e => {
   if (e.recording) recorderStart = e.startedAt;
-  if (!e.recording) { clearInterval(recTick); $("recTime").textContent = ""; paintRec(); }
+  if (!e.recording) { wake.hold(false); clearInterval(recTick); $("recTime").textContent = ""; paintRec(); }
   if (e.finished && e.finished.length) {
     const n = e.finished.length, mb = e.finished.reduce((a, f) => a + f.size, 0) / 1048576;
     $("savedText").textContent = (e.mode === "track" ? "Track" : "Calm") + " video ready · " + mb.toFixed(mb < 10 ? 1 : 0) + " MB";

@@ -7,18 +7,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="NOVA Drive">
+<meta name="apple-mobile-web-app-title" content="NOVA HyperDrive">
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<title>NOVA Drive</title>
+<title>NOVA HyperDrive</title>
 <link rel="stylesheet" href="./drive.css">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
 <div id="map"></div>
 
-<!-- Portrait guard: NOVA Drive is landscape-only -->
-<div class="rotate"><div class="glass"><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v14h10V5H7z"/></svg><b>Turn your phone sideways</b><span>NOVA Drive runs in landscape, mounted on the windshield.</span></div></div>
+<!-- Portrait guard: NOVA HyperDrive is landscape-only -->
+<div class="rotate"><div class="glass"><svg viewBox="0 0 24 24"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 3v14h10V5H7z"/></svg><b>Turn your phone sideways</b><span>NOVA HyperDrive runs in landscape, mounted on the windshield.</span></div></div>
 
 <!-- Dashboard -->
 <div class="hud" id="hud" hidden>
@@ -41,7 +41,7 @@
     <button class="glass btn rec" id="recBtn" aria-label="Record cameras" hidden><i></i><span id="recTime"></span></button>
     <button class="glass btn" id="centerBtn" aria-label="Recenter map"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
     <button class="glass btn" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
-    <button class="glass btn" id="exitBtn" aria-label="Exit NOVA Drive"><svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg></button>
+    <button class="glass btn" id="exitBtn" aria-label="Exit NOVA HyperDrive"><svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg></button>
   </div>
 
   <!-- Camera panels: independent, collapsible -->
@@ -70,13 +70,25 @@
   </div>
 </div>
 
+<!-- Record: choose the kind of recording -->
+<div class="chooser" id="recChooser" hidden>
+  <div class="glass card">
+    <b class="ch">What should I record?</b>
+    <div class="modes">
+      <button data-mode="track"><i>🏁</i><b>Track Recording</b><small>Both cameras in one video, live G-force animation, speed and distance. No sound.</small></button>
+      <button data-mode="calm"><i>🌙</i><b>Calm Mode</b><small>Both cameras in one video with speed, and NOVA's voice as the sound.</small></button>
+    </div>
+    <button class="cancel" id="recCancel">Cancel</button>
+  </div>
+</div>
+
 <!-- Recording finished: saving needs a tap (share sheet rule) -->
 <div class="glass saved" id="savedBar" hidden><span id="savedText">2 videos ready</span><button id="saveBtn">Save to gallery</button><button id="discardBtn" aria-label="Discard">✕</button></div>
 
 <!-- Setup: every permission on its own -->
 <div class="setup" id="setup">
   <div class="glass card">
-    <h1>NOVA <span>Drive</span></h1>
+    <h1>NOVA <span>HyperDrive</span></h1>
     <p class="lead">Your AI co-driver. Grant what you want to use; each one works on its own.</p>
     <div class="perms">
       <button class="perm" data-perm="gps"><b>📍 Location</b><small>Map, speed, distance, navigation</small><em>Allow</em></button>
@@ -86,14 +98,13 @@
     </div>
     <p class="note" id="setupNote">Cameras are asked for when you open a camera panel.</p>
     <button class="go" id="goBtn">Start driving</button>
-    <a class="back" href="../">← Back to Nova</a>
   </div>
 </div>
 
 <!-- Settings -->
 <div class="sheet" id="sheet" hidden>
   <div class="glass scard">
-    <div class="sh"><b>NOVA Drive settings</b><button id="sheetClose" aria-label="Close">✕</button></div>
+    <div class="sh"><b>NOVA HyperDrive settings</b><button id="sheetClose" aria-label="Close">✕</button></div>
     <section><h4>Services</h4>
       <div class="status" id="svcStatus">Checking…</div>
       <label>Backend URL <input id="sBackend" placeholder="https://nova-drive.you.workers.dev" inputmode="url"></label>

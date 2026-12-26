@@ -15,6 +15,9 @@ export function unlock() {
   return ctx;
 }
 export const context = () => unlock();
+// A copy of NOVA's voice as a MediaStream, for recordings (created on first use)
+let tapNode = null;
+export function voiceStream() { const c = unlock(); if (!tapNode) tapNode = c.createMediaStreamDestination(); return tapNode.stream; }
 export const busy = () => !!current || queue.length > 0;
 
 // May this category speak now? (cooldowns stop NOVA repeating herself)
@@ -62,6 +65,7 @@ export function playChunks(bufferPromises) {
       const buf = await p; if (stopped || !buf) return;
       await new Promise(res => {
         src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+        if (tapNode) src.connect(tapNode);                 // Calm Mode recording: NOVA's voice also goes into the video
         src.onended = res; src.start();
       });
       if (stopped) return;

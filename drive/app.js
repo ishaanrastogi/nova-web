@@ -78,7 +78,7 @@ $("goBtn").onclick = async () => {
   if (state.permissions.mic !== "denied" && wake.supported) wake.start({ wake: onWake, command: onCommand });
   loop();
 };
-$("exitBtn").onclick = () => { teardown(); location.href = "../"; };
+$("exitBtn").onclick = () => { teardown(); location.reload(); };   // back to the start screen
 
 // ── Wake lock: keep the screen on (re-acquired after the page comes back) ──
 let lock = null;
@@ -338,31 +338,37 @@ subscribe(path => { if (path.startsWith("cams.")) paintRec(); });
 $("recBtn").onclick = () => {
   audio.unlock();
   if (recorder.isRecording()) { recorder.stop(); return; }
-  if (recorder.start()) {
+  $("recChooser").hidden = false;          // ask which kind of recording
+};
+document.querySelectorAll("#recChooser [data-mode]").forEach(b => b.onclick = () => {
+  $("recChooser").hidden = true;
+  const m = b.dataset.mode;
+  if (recorder.start(m)) {
     const n = (cams.isOpen("front") ? 1 : 0) + (cams.isOpen("rear") ? 1 : 0);
-    caption(n > 1 ? "Recording both cameras." : "Recording the " + (cams.isOpen("front") ? "front" : "road") + " camera.");
+    caption((m === "track" ? "Track Recording" : "Calm Mode") + " started" + (n > 1 ? ", both cameras." : ", " + (cams.isOpen("front") ? "front" : "road") + " camera."));
     clearInterval(recTick); recTick = setInterval(() => {
       const s = Math.floor((Date.now() - recorderStart) / 1000);
       $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }, 500);
-  }
+  } else caption("Open a camera first, then record.");
   paintRec();
-};
+});
+$("recCancel").onclick = () => { $("recChooser").hidden = true; };
 let recorderStart = 0;
 recorder.onChange(e => {
   if (e.recording) recorderStart = e.startedAt;
   if (!e.recording) { clearInterval(recTick); $("recTime").textContent = ""; paintRec(); }
   if (e.finished && e.finished.length) {
     const n = e.finished.length, mb = e.finished.reduce((a, f) => a + f.size, 0) / 1048576;
-    $("savedText").textContent = (n > 1 ? n + " videos" : "1 video") + " ready · " + mb.toFixed(mb < 10 ? 1 : 0) + " MB";
+    $("savedText").textContent = (e.mode === "track" ? "Track" : "Calm") + " video ready · " + mb.toFixed(mb < 10 ? 1 : 0) + " MB";
     $("savedBar").hidden = false;
-    caption("Recording saved. Tap “Save to gallery” to keep " + (n > 1 ? "them." : "it."));
+    caption("Recording finished. Tap “Save to gallery” to keep it.");
   }
 });
 $("saveBtn").onclick = async () => {
   const r = await recorder.save();
   $("savedBar").hidden = true;
-  caption(r === "shared" ? "Saved. Pick “Save Video” in the share sheet if you haven't." : r === "downloaded" ? "Saved to Downloads. They'll show in your gallery's Download album." : r === "cancelled" ? "Not saved yet." : "");
+  caption(r === "shared" ? "Saved. Pick “Save Video” in the share sheet if you haven't." : r === "downloaded" ? "Saved to Downloads. It shows in your gallery's Download album." : r === "cancelled" ? "Not saved yet." : "");
   if (r === "cancelled") $("savedBar").hidden = false;
 };
 $("discardBtn").onclick = () => { if (confirm("Discard this recording?")) { $("savedBar").hidden = true; recorder.save([]); } };

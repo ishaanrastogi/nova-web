@@ -201,3 +201,16 @@ body.subs .route:has(.guide:not([hidden])) ~ .nova,body.subs:has(.guide:not([hid
 body.subs .nt span{-webkit-line-clamp:3}
 /* a bit more air around the side tabs and the bottom cluster (cluster itself unchanged) */
 .cluster{bottom:calc(var(--sb) + 14px)}
+/* Recording chooser */
+.chooser{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(0,0,0,.45);padding:16px}
+.chooser[hidden]{display:none}
+.chooser .card{width:min(680px,100%);padding:20px;max-height:calc(100dvh - 32px);overflow:auto}
+.chooser .ch{display:block;font-size:18px;margin-bottom:14px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.modes button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:16px;border-radius:18px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);min-height:44px}
+.modes button:active,.modes button:hover{background:rgba(91,216,255,.16);border-color:var(--acc)}
+.modes i{font-style:normal;font-size:26px}.modes b{font-size:16px}.modes small{font-size:12.5px;color:var(--tx2);line-height:1.4}
+.chooser .cancel{margin-top:12px;width:100%;padding:11px;border-radius:14px;background:rgba(255,255,255,.08);color:var(--tx2)}
+/* the corner grows when the record button (and its timer) shows: keep the search clear of it */
+:root:has(#recBtn:not([hidden])){--cornerw:204px}
+:root:has(#recBtn.on){--cornerw:256px}

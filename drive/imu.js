@@ -5,7 +5,7 @@
 //    flattened onto the horizontal plane, then is learnt from GPS: when GPS says the car sped up, the horizontal
 //    acceleration the sensor felt points forward. Lateral = down × forward.
 // 4. Filtering: exponential low-pass (~2 Hz) removes engine and road vibration.
-import { set, patch, state, store } from "./state.js?v=3.0.3-20261226232547";
+import { set, patch, state, store } from "./state.js?v=3.0.4-20261226233620";
 
 const G = 9.80665;
 const v = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],

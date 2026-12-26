@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.0.3-20261226232547";
-import * as api from "./api.js?v=3.0.3-20261226232547";
-import * as audio from "./audio.js?v=3.0.3-20261226232547";
-import * as voice from "./voice.js?v=3.0.3-20261226232547";
-import * as imu from "./imu.js?v=3.0.3-20261226232547";
-import * as events from "./events.js?v=3.0.3-20261226232547";
-import * as gps from "./gps.js?v=3.0.3-20261226232547";
-import * as nav from "./nav.js?v=3.0.3-20261226232547";
-import * as cams from "./camera.js?v=3.0.3-20261226232547";
-import * as vision from "./vision.js?v=3.0.3-20261226232547";
-import * as nova from "./personality.js?v=3.0.3-20261226232547";
-import * as wake from "./wake.js?v=3.0.3-20261226232547";
-import * as recorder from "./recorder.js?v=3.0.3-20261226232547";
+import { state, set, subscribe, store } from "./state.js?v=3.0.4-20261226233620";
+import * as api from "./api.js?v=3.0.4-20261226233620";
+import * as audio from "./audio.js?v=3.0.4-20261226233620";
+import * as voice from "./voice.js?v=3.0.4-20261226233620";
+import * as imu from "./imu.js?v=3.0.4-20261226233620";
+import * as events from "./events.js?v=3.0.4-20261226233620";
+import * as gps from "./gps.js?v=3.0.4-20261226233620";
+import * as nav from "./nav.js?v=3.0.4-20261226233620";
+import * as cams from "./camera.js?v=3.0.4-20261226233620";
+import * as vision from "./vision.js?v=3.0.4-20261226233620";
+import * as nova from "./personality.js?v=3.0.4-20261226233620";
+import * as wake from "./wake.js?v=3.0.4-20261226233620";
+import * as recorder from "./recorder.js?v=3.0.4-20261226233620";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -140,7 +140,13 @@ async function findPlace(q, autoGo) {
   try {
     const list = await nav.search(q); const box = $("results"); box.innerHTML = "";
     if (!list.length) { caption("I couldn't find " + q + "."); return null; }
-    if (autoGo) { await go(list[0]); return list[0]; }
+    if (autoGo) {                       // spoken: pick the closest result whose name matches what was said
+      const norm = x => (x || "").toLowerCase().replace(/[^a-z0-9]/g, ""), w = norm(q);
+      const named = list.filter(p => norm(p.name + p.address).includes(w) || w.includes(norm(p.name)));
+      const pool = named.length ? named : list.slice(0, 3);
+      const best = pool.slice().sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9))[0];
+      await go(best); return best;
+    }
     list.forEach(p => { const b = document.createElement("button"); b.innerHTML = `<b></b><small></small>`; b.querySelector("b").textContent = p.name; b.querySelector("small").textContent = p.address + (p.km ? " · " + p.km.toFixed(1) + " km" : ""); b.onclick = () => go(p); box.appendChild(b); });
     box.hidden = false;
   } catch (err) { const x = api.explainTomTom(err.message); caption("Search failed: " + (x || err.message)); }
@@ -328,7 +334,7 @@ setInterval(() => { if (!$("sheet").hidden) diag(); }, 1000);
 
 // Restore odometer on load
 set("odo", { total: store.get("drive-odo", 0), trip: 0 });
-window.__nova = { caption, state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
+window.__nova = { caption, onCommand, state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
 
 // ── Recording (dash-cam): one video per open camera ──
 let recTick = null;

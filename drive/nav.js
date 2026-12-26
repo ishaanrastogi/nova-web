@@ -1,9 +1,9 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.0.3-20261226232547";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.0.3-20261226232547";
-import { haversine } from "./gps.js?v=3.0.3-20261226232547";
+import { state, set, subscribe } from "./state.js?v=3.0.4-20261226233620";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.0.4-20261226233620";
+import { haversine } from "./gps.js?v=3.0.4-20261226233620";
 
-let map, me, routeLine, routeCasing, traffic, follow = true;
+let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
 const listeners = new Set();
 export const onNav = fn => listeners.add(fn);
@@ -23,6 +23,7 @@ export async function init(el) {
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", className: "base-tiles" }).addTo(map);
   refreshTraffic();
   setInterval(() => traffic && traffic.redraw(), 180000);       // TomTom recommends refreshing flow every few minutes
+  vec = L.svg({ padding: 0.5 }); map.addLayer(vec);   // route renderer made up front, never mid-animation (Leaflet "reading 'x'" crash)
   me = L.marker([28.61, 77.21], { icon: L.divIcon({ className: "me", html: "<i></i>", iconSize: [40, 40] }), zIndexOffset: 1000 }).addTo(map);
   map.on("dragstart", () => { follow = false; emit("follow", { follow }); });
   subscribe(path => { if (path === "gps") moveTo(state.gps); });
@@ -46,7 +47,7 @@ export function refreshTraffic() {
     traffic.on("tileload", () => { if (state.trafficOk !== true) set("trafficOk", true); });
   }
 }
-export function recenter() { follow = true; if (shown) map.setView([shown.lat, shown.lon], zoomFor(state.gps.speed), { animate: true }); emit("follow", { follow }); }
+export function recenter() { follow = true; if (shown && !map._animatingZoom) map.setView([shown.lat, shown.lon], zoomFor(state.gps.speed), { animate: false }); emit("follow", { follow }); }
 const zoomFor = mps => { const k = mps * 3.6; return k > 90 ? 14.5 : k > 50 ? 15.5 : 16.5; };
 
 // Smooth movement: glide the marker and map between GPS fixes instead of jumping
@@ -61,11 +62,11 @@ function moveTo(g) {
     const k = Math.min(1, (now - target.t) / dur), e = 1 - Math.pow(1 - k, 3);
     shown = { lat: from.lat + (target.lat - from.lat) * e, lon: from.lon + (target.lon - from.lon) * e };
     me.setLatLng([shown.lat, shown.lon]);
-    if (follow) map.setView([shown.lat, shown.lon], map.getZoom(), { animate: false });
+    if (follow && !map._animatingZoom) map.setView([shown.lat, shown.lon], map.getZoom(), { animate: false });
     if (k < 1) anim = requestAnimationFrame(step);
   };
   anim = requestAnimationFrame(step);
-  if (follow && Math.abs(map.getZoom() - zoomFor(g.speed)) >= 1) map.setZoom(zoomFor(g.speed));
+  if (follow && !map._animatingZoom && Math.abs(map.getZoom() - zoomFor(g.speed)) >= 1) map.setZoom(zoomFor(g.speed), { animate: false });
   progress(g);
 }
 
@@ -74,7 +75,12 @@ export async function search(q) {
   if (!hasTomTom()) throw new Error("Add a TomTom key or the NOVA Drive backend in Settings");
   const g = state.gps, params = { limit: 5, typeahead: "false" };
   if (g.lat != null) { params.lat = g.lat; params.lon = g.lon; params.radius = 80000; }
-  const d = await tomtom("/search/2/search/" + encodeURIComponent(q) + ".json", params);
+  let d = await tomtom("/search/2/search/" + encodeURIComponent(q) + ".json", params);
+  // speech often splits or joins names ("world mark" / "worldmark", "cyberhub" / "cyber hub"): try the other spelling too
+  if (!(d.results || []).length) {
+    const alt = /\s/.test(q.trim()) ? q.replace(/\s+/g, "") : q.replace(/([a-z])(hub|mark|city|mall|park|tower|point|plaza)\b/i, "$1 $2");
+    if (alt !== q) d = await tomtom("/search/2/search/" + encodeURIComponent(alt) + ".json", params);
+  }
   return (d.results || []).map(r => ({ name: (r.poi && r.poi.name) || r.address.freeformAddress, address: r.address.freeformAddress,
                                         lat: r.position.lat, lon: r.position.lon, km: r.dist ? r.dist / 1000 : null }));
 }
@@ -91,12 +97,20 @@ export async function routeTo(dest) {
   return route;
 }
 export function clearRoute() { if (routeLine) { map.removeLayer(routeLine); map.removeLayer(routeCasing); } routeLine = null; set("route", null); }
-function draw(route) {
+function draw(route, tries = 0) {
   const L = window.L;
-  if (routeLine) { map.removeLayer(routeLine); map.removeLayer(routeCasing); }
-  routeCasing = L.polyline(route.points, { color: "#0b1a2a", weight: 11, opacity: 0.8 }).addTo(map);
-  routeLine = L.polyline(route.points, { color: "#5BD8FF", weight: 6, opacity: 0.95, className: "route-line" }).addTo(map);
-  if (!follow) map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+  if (map._animatingZoom) { map.once("zoomend", () => draw(route, tries)); return; }   // never add layers mid-zoom
+  try {
+    if (routeLine) { map.removeLayer(routeLine); map.removeLayer(routeCasing); routeLine = routeCasing = null; }
+    const pts = route.points.filter(p => isFinite(p[0]) && isFinite(p[1]));
+    if (pts.length < 2) return;
+    routeCasing = L.polyline(pts, { renderer: vec, color: "#0b1a2a", weight: 11, opacity: 0.8 }).addTo(map);
+    routeLine = L.polyline(pts, { renderer: vec, color: "#5BD8FF", weight: 6, opacity: 0.95, className: "route-line" }).addTo(map);
+    if (!follow) map.fitBounds(routeLine.getBounds(), { padding: [40, 40], animate: false });
+  } catch (e) {
+    console.warn("[nav] route draw retry:", e.message);       // drawing is cosmetic: never fail the route over it
+    if (tries < 3) setTimeout(() => draw(route, tries + 1), 400);
+  }
 }
 
 // Navigation updates: next instruction, remaining distance, off-route detection → re-route

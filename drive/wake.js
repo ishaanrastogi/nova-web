@@ -1,5 +1,5 @@
 // Wake word: "hello", "hi" or "hey NOVA" starts a question. Browser speech recognition, paused while NOVA speaks.
-import { set, state, subscribe } from "./state.js?v=3.0.3-20261226232547";
+import { set, state, subscribe } from "./state.js?v=3.0.4-20261226233620";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const WAKE = /\b(hello|hi|hey|hiya)\b[\s,!.]*(nova)?[\s,!.]*/i;

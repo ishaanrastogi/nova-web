@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.2.0](updates/v2.2.0.md) | 26 Dec 2026 | Brain fixed to GPT-OSS 20B and voice fixed to Orpheus Autumn everywhere (other voices, model setting and fallbacks removed); NOVA Drive: smaller search that slides aside for NOVA's subtitles, more spacing |
 | [2.1.1](updates/v2.1.1.md) | 26 Dec 2026 | NOVA Drive: road camera records 1080p, front 720p, actual resolution shown on each panel |
 | [2.1.0](updates/v2.1.0.md) | 26 Dec 2026 | NOVA Drive: record button, one video per open camera (two on Android phones that run both), save to gallery (Android download / iPhone Save Video) |
 | [2.0.1](updates/v2.0.1.md) | 26 Dec 2026 | NOVA Drive: start screen fits portrait, voice-terms link, iPhone motion/sound/full-screen/notch fixes, one-camera switching, battery |

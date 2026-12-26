@@ -7,13 +7,14 @@ const LS = {
   get: (k, d) => { try { const v = localStorage.getItem("nova-" + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } },
   set: (k, v) => localStorage.setItem("nova-" + k, JSON.stringify(v)),
 };
+// NOVA's brain is ONE model, everywhere and always: OpenAI GPT-OSS 20B on Groq.
+// Web search uses the same model with Groq's built-in browser_search tool.
 const DEFAULT_MODEL = "openai/gpt-oss-20b";
-const SEARCH_MODEL  = "groq/compound-mini";   // Groq model with built-in web search
 
 const settings = () => ({
   key:   LS.get("groq-key", ""),
   tomtom: LS.get("tomtom-key", ""),
-  model: LS.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
+  model: DEFAULT_MODEL,
   name:  LS.get("name", "Ishan"),
   city:  LS.get("city", "Gurgaon"),
 });
@@ -85,10 +86,9 @@ class NoKey extends Error {}
 async function groq(system, user, opts = {}) {
   const s = settings();
   if (!s.key) throw new NoKey();
-  const model = opts.model || s.model;
-  const body = { model, messages: [{ role: "system", content: system }, ...(opts.history || []), { role: "user", content: user }] };
-  if (/gpt-oss/.test(model)) { body.reasoning_effort = "low"; body.max_completion_tokens = 1500; }
-  else if (!/compound/.test(model)) body.max_tokens = 1024;
+  const body = { model: DEFAULT_MODEL, messages: [{ role: "system", content: system }, ...(opts.history || []), { role: "user", content: user }],
+                 reasoning_effort: "low", max_completion_tokens: opts.search ? 3000 : 1500 };
+  if (opts.search) { body.tools = [{ type: "browser_search" }]; body.tool_choice = "required"; }
   const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Authorization": "Bearer " + s.key, "Content-Type": "application/json" },
@@ -101,7 +101,7 @@ async function groq(system, user, opts = {}) {
   }
   const m = d.choices[0].message;
   const text = (m.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-  // Compound models report the web pages they searched.
+  // browser_search reports the web pages it read.
   const sources = [];
   (m.executed_tools || []).forEach(t => {
     const sr = t.search_results;
@@ -568,10 +568,10 @@ async function wikiSearch(q) {
 }
 const fmt = rs => rs.map((r, i) => (i + 1) + ". " + r.title + ": " + r.snippet).join("\n");
 
-// Web search: Groq's compound model searches the web; fall back to Wikipedia.
+// Web search: GPT-OSS 20B with Groq's browser_search tool; fall back to Wikipedia (still answered by GPT-OSS 20B).
 async function searchAnswer(question, long, instruction) {
   try {
-    const r = await groq(buildPrompt(long), question + (instruction ? "\n" + instruction : ""), { model: SEARCH_MODEL });
+    const r = await groq(buildPrompt(long), question + (instruction ? "\n" + instruction : ""), { search: true });
     if (r.text) return { text: r.text, sources: r.sources.slice(0, 5) };
   } catch (e) { if (e instanceof NoKey) throw e; }
   const sources = await wikiSearch(question);
@@ -714,7 +714,7 @@ async function answer(text, mood, voice, current) {
     }
     if (e.status === 401) return { text: "Groq says that API key isn't valid, sir. Check it in settings.", sources: [], map_url: null, mood: "speak" };
     if (e.status === 429) return { text: "Groq's rate limit hit, sir. Give me a few seconds and ask again.", sources: [], map_url: null, mood: "speak" };
-    if (e.status === 404 || /model/i.test(e.message)) return { text: "Groq doesn't recognise the model " + settings().model + ", sir. Pick another in settings.", sources: [], map_url: null, mood: "speak" };
+    if (e.status === 404 || /model/i.test(e.message)) return { text: "Groq couldn't run my brain (GPT-OSS 20B) just now, sir: " + e.message.slice(0, 120), sources: [], map_url: null, mood: "speak" };
     console.error(e);
     return { text: "Sorry sir, something went wrong: " + e.message, sources: [], map_url: null, mood: "speak" };
   }

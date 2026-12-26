@@ -11,7 +11,8 @@ const cfg = () => ({
 export const mode = () => cfg().backend ? "backend" : (cfg().groq || cfg().tomtom ? "phone" : "none");
 export const hasTomTom = () => !!(cfg().backend || cfg().tomtom);
 export const hasGroq = () => !!(cfg().backend || cfg().groq);
-const NOVA_VOICE = "autumn";   // NOVA's one voice identity (the backend's NOVA_VOICE must match)
+// NOVA is fixed, everywhere: brain = OpenAI GPT-OSS 20B, voice = Orpheus "autumn" (both on Groq). Never change these.
+const NOVA_BRAIN = "openai/gpt-oss-20b", NOVA_VOICE = "autumn";
 
 async function check(r) {
   if (r.ok) return r;
@@ -20,7 +21,8 @@ async function check(r) {
   const e = new Error(msg); e.status = r.status; throw e;
 }
 
-export async function chat(messages, model = "openai/gpt-oss-20b") {
+export async function chat(messages) {
+  const model = NOVA_BRAIN;
   const c = cfg();
   const r = c.backend
     ? await fetch(c.backend + "/groq/chat", { method: "POST", headers: { "Content-Type": "application/json", "X-Nova-Token": c.token }, body: JSON.stringify({ model, messages }) })

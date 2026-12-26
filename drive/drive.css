@@ -174,3 +174,30 @@ html.ios,html.ios body{position:fixed;inset:0;-webkit-text-size-adjust:100%;-web
 .saved{position:fixed;z-index:5;left:50%;bottom:calc(var(--sb) + 104px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;font-size:13.5px}
 .saved #saveBtn{padding:9px 14px;border-radius:14px;background:var(--acc);color:#04101c;font-weight:700}
 .saved #discardBtn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1)}
+
+/* v2.2 roomier top bar: NOVA card left, compact search beside the corner buttons, both slide while she talks */
+:root{--gap:16px;--cornerw:148px;--routew:min(27vw,300px)}
+.nova{top:calc(var(--st) + var(--gap));left:max(var(--gap),calc(var(--sl) + var(--gap)));
+  max-width:calc(100vw - var(--routew) - var(--cornerw) - var(--gap)*4 - var(--sl) - var(--sr));
+  transition:max-width .45s var(--ease),padding .3s var(--ease)}
+.nt span{transition:opacity .25s}
+.nt span.in{animation:subIn .4s var(--ease)}
+@keyframes subIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.corner{top:calc(var(--st) + var(--gap));right:max(var(--gap),calc(var(--sr) + var(--gap)))}
+.route{left:auto;transform:none;top:calc(var(--st) + var(--gap));right:calc(max(var(--gap),var(--sr) + var(--gap)) + var(--cornerw) + var(--gap));
+  width:var(--routew);padding:4px 6px;transition:width .45s var(--ease),border-radius .45s var(--ease),padding .3s}
+.where{padding:2px 6px;gap:7px}
+.where svg{width:16px}
+.where input{font-size:14px;padding:7px 0;transition:opacity .2s}
+.route:has(.guide:not([hidden])){width:min(34vw,380px);padding:8px}
+.next b{font-size:19px}.next span{font-size:14.5px}
+/* while NOVA talks: search tucks into a round button, her card takes the room */
+body.subs .route:not(:has(.guide:not([hidden]))):not(:focus-within){width:44px;height:44px;padding:0;border-radius:50%}
+body.subs .route:not(:has(.guide:not([hidden]))):not(:focus-within) .where{justify-content:center;height:44px;padding:0;cursor:pointer}
+body.subs .route:not(:has(.guide:not([hidden]))):not(:focus-within) .where input{opacity:0;width:0;flex:0;pointer-events:none}
+body.subs .route:not(:has(.guide:not([hidden]))):not(:focus-within) .results{display:none}
+body.subs .nova{max-width:calc(100vw - 44px - var(--cornerw) - var(--gap)*4 - var(--sl) - var(--sr));padding-right:18px}
+body.subs .route:has(.guide:not([hidden])) ~ .nova,body.subs:has(.guide:not([hidden])) .nova{max-width:calc(100vw - min(34vw,380px) - var(--cornerw) - var(--gap)*4 - var(--sl) - var(--sr))}
+body.subs .nt span{-webkit-line-clamp:3}
+/* a bit more air around the side tabs and the bottom cluster (cluster itself unchanged) */
+.cluster{bottom:calc(var(--sb) + 14px)}

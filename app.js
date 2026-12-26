@@ -36,6 +36,7 @@ const topBar = document.querySelector(".top");
 const fitTop = () => document.documentElement.style.setProperty("--top-h", topBar.offsetHeight + "px");
 new ResizeObserver(fitTop).observe(topBar); fitTop();
 
+window.novaToast = (t, ms) => toast(t, ms);
 function toast(text, ms = 2600) {
   const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
   body.appendChild(t);
@@ -438,7 +439,6 @@ function showCaption(text, sources, mapUrl) {
 }
 
 // ── Speech out (voice.js picks the accent and the most natural voice) ───────
-const synth = window.speechSynthesis;
 const unlockSpeech = () => NovaVoice.unlock();
 const stopSpeaking = () => NovaVoice.stop();
 const say = (text, done) => NovaVoice.say(text, done);
@@ -521,7 +521,7 @@ if (window.NovaBrain) {
   $("gearBtn").hidden = false;
   const open = () => {
     const s = B.settings();
-    $("setKey").value = s.key; $("setName").value = s.name; $("setCity").value = s.city; $("setModel").value = s.model; $("setTomTom").value = s.tomtom || "";
+    $("setKey").value = s.key; $("setName").value = s.name; $("setCity").value = s.city; $("setTomTom").value = s.tomtom || "";
     sheet.hidden = false;
   };
   $("gearBtn").onclick = open;
@@ -532,7 +532,6 @@ if (window.NovaBrain) {
     B.LS.set("groq-key", $("setKey").value.trim());
     B.LS.set("name", $("setName").value.trim() || "Ishan");
     B.LS.set("city", $("setCity").value.trim() || "Gurgaon");
-    B.LS.set("model", $("setModel").value.trim() || B.DEFAULT_MODEL);
     B.LS.set("tomtom-key", $("setTomTom").value.trim());
     sheet.hidden = true;
   });

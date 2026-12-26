@@ -25,7 +25,20 @@ if (IOS) {
     : "iPhone: for full screen, tap Share → Add to Home Screen and open NOVA Drive from there. Turn off Portrait Orientation Lock in Control Center.";
 }
 const say = (text, o = {}) => { caption(text); return voice.speak(text, o); };
-function caption(t) { $("caption").textContent = t; }
+// Subtitles: the NOVA card widens and the search tucks into a round button while she talks, then everything slides back
+let subsTimer = null;
+function caption(t) {
+  const el = $("caption"); el.textContent = t;
+  if (!t || !document.body.classList.contains("driving")) return;
+  el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
+  document.body.classList.add("subs");
+  clearTimeout(subsTimer);
+  const hold = () => { subsTimer = setTimeout(() => document.body.classList.contains("speaking") ? hold() : document.body.classList.remove("subs"), 2500 + Math.min(6000, t.length * 55)); };
+  hold();
+}
+document.addEventListener("click", e => {   // tap the tucked search to bring it back
+  if (document.body.classList.contains("subs") && e.target.closest(".where")) { document.body.classList.remove("subs"); clearTimeout(subsTimer); setTimeout(() => $("whereIn") && $("whereIn").focus(), 280); }
+}, true);
 
 // ── Setup screen: independent permissions ──────────────────────────────────
 const permBtn = k => document.querySelector(`.perm[data-perm=${k}]`);
@@ -306,7 +319,7 @@ setInterval(() => { if (!$("sheet").hidden) diag(); }, 1000);
 
 // Restore odometer on load
 set("odo", { total: store.get("drive-odo", 0), trip: 0 });
-window.__nova = { state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
+window.__nova = { caption, state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
 
 // ── Recording (dash-cam): one video per open camera ──
 let recTick = null;

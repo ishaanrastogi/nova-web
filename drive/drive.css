@@ -163,3 +163,14 @@ html.ios,html.ios body{position:fixed;inset:0;-webkit-text-size-adjust:100%;-web
 .cluster{bottom:max(10px,var(--sb))}
 .card{max-height:calc(100dvh - 32px)}
 .perm,.btn,.tab,.go,.sbtn{min-height:44px}
+/* Record button + saved bar */
+.rec{width:auto;min-width:44px;padding:0 12px;gap:7px;display:flex;align-items:center;border-radius:22px}
+.rec i{width:14px;height:14px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 3px rgba(255,90,110,.25);transition:border-radius .25s}
+.rec span{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.rec span:empty{display:none}
+.rec.on{background:rgba(255,90,110,.25);border-color:rgba(255,90,110,.6)}
+.rec.on i{border-radius:3px;animation:recblink 1s steps(2) infinite}
+@keyframes recblink{50%{opacity:.35}}
+.saved{position:fixed;z-index:5;left:50%;bottom:calc(var(--sb) + 104px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;font-size:13.5px}
+.saved #saveBtn{padding:9px 14px;border-radius:14px;background:var(--acc);color:#04101c;font-weight:700}
+.saved #discardBtn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1)}

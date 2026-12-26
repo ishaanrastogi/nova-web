@@ -38,6 +38,7 @@
   </div>
 
   <div class="corner">
+    <button class="glass btn rec" id="recBtn" aria-label="Record cameras" hidden><i></i><span id="recTime"></span></button>
     <button class="glass btn" id="centerBtn" aria-label="Recenter map"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
     <button class="glass btn" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>
     <button class="glass btn" id="exitBtn" aria-label="Exit NOVA Drive"><svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg></button>
@@ -68,6 +69,9 @@
     <div class="odo"><div><b id="tripKm">0.0</b><small>km trip</small></div><div><b id="totalKm">0</b><small>km total</small></div></div>
   </div>
 </div>
+
+<!-- Recording finished: saving needs a tap (share sheet rule) -->
+<div class="glass saved" id="savedBar" hidden><span id="savedText">2 videos ready</span><button id="saveBtn">Save to gallery</button><button id="discardBtn" aria-label="Discard">✕</button></div>
 
 <!-- Setup: every permission on its own -->
 <div class="setup" id="setup">

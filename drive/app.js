@@ -11,6 +11,7 @@ import * as cams from "./camera.js";
 import * as vision from "./vision.js";
 import * as nova from "./personality.js";
 import * as wake from "./wake.js";
+import * as recorder from "./recorder.js";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -71,10 +72,10 @@ let lock = null;
 async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch (_) { lock = null; } }
 document.addEventListener("visibilitychange", () => {
   if (state.phase !== "driving") return;
-  if (document.hidden) { cams.pauseAll(); }                       // suspension: stop camera + vision work
+  if (document.hidden) { if (!recorder.isRecording()) cams.pauseAll(); }                       // suspension: stop camera + vision work
   else { keepAwake(); cams.resumeAll(); wake.resume(); nav.invalidate(); }
 });
-function teardown() { gps.stop(); imu.stop(); wake.stop(); voice.stop(); ["front", "rear"].forEach(w => cams.close(w, document.querySelector(`video[data-cam=${w}]`))); if (lock) lock.release().catch(() => {}); }
+function teardown() { recorder.stop(); gps.stop(); imu.stop(); wake.stop(); voice.stop(); ["front", "rear"].forEach(w => cams.close(w, document.querySelector(`video[data-cam=${w}]`))); if (lock) lock.release().catch(() => {}); }
 
 // ── Dashboard rendering (throttled: ~10 fps for G, on change for the rest) ──
 subscribe(path => {
@@ -163,11 +164,12 @@ document.querySelectorAll(".cam").forEach(sec => {
         : "This camera couldn't start on this phone.";
       return;
     }
+    recorder.cameraOpened(which); paintRec();
     msg.textContent = "Loading on-device recognition…";
     try { which === "rear" ? await vision.initRear() : await vision.initFront(); msg.textContent = ""; }
     catch (e) { msg.textContent = ""; st.textContent = "recognition unavailable"; console.warn(e); }
   };
-  sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
+  sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); setTimeout(paintRec, 50); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
 });
 let lastOpened = null;
 document.querySelectorAll(".cam [data-act=open]").forEach(b => b.addEventListener("click", () => lastOpened = b.closest(".cam").dataset.cam, true));
@@ -304,3 +306,44 @@ setInterval(() => { if (!$("sheet").hidden) diag(); }, 1000);
 // Restore odometer on load
 set("odo", { total: store.get("drive-odo", 0), trip: 0 });
 window.__nova = { state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
+
+// ── Recording (dash-cam): one video per open camera ──
+let recTick = null;
+function paintRec() {
+  const any = cams.isOpen("front") || cams.isOpen("rear"), on = recorder.isRecording();
+  $("recBtn").hidden = !(any || on) || !recorder.supported();
+  $("recBtn").classList.toggle("on", on);
+}
+subscribe(path => { if (path.startsWith("cams.")) paintRec(); });
+$("recBtn").onclick = () => {
+  audio.unlock();
+  if (recorder.isRecording()) { recorder.stop(); return; }
+  if (recorder.start()) {
+    const n = (cams.isOpen("front") ? 1 : 0) + (cams.isOpen("rear") ? 1 : 0);
+    caption(n > 1 ? "Recording both cameras." : "Recording the " + (cams.isOpen("front") ? "front" : "road") + " camera.");
+    clearInterval(recTick); recTick = setInterval(() => {
+      const s = Math.floor((Date.now() - recorderStart) / 1000);
+      $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }, 500);
+  }
+  paintRec();
+};
+let recorderStart = 0;
+recorder.onChange(e => {
+  if (e.recording) recorderStart = e.startedAt;
+  if (!e.recording) { clearInterval(recTick); $("recTime").textContent = ""; paintRec(); }
+  if (e.finished && e.finished.length) {
+    const n = e.finished.length, mb = e.finished.reduce((a, f) => a + f.size, 0) / 1048576;
+    $("savedText").textContent = (n > 1 ? n + " videos" : "1 video") + " ready · " + mb.toFixed(mb < 10 ? 1 : 0) + " MB";
+    $("savedBar").hidden = false;
+    caption("Recording saved. Tap “Save to gallery” to keep " + (n > 1 ? "them." : "it."));
+  }
+});
+$("saveBtn").onclick = async () => {
+  const r = await recorder.save();
+  $("savedBar").hidden = true;
+  caption(r === "shared" ? "Saved. Pick “Save Video” in the share sheet if you haven't." : r === "downloaded" ? "Saved to Downloads. They'll show in your gallery's Download album." : r === "cancelled" ? "Not saved yet." : "");
+  if (r === "cancelled") $("savedBar").hidden = false;
+};
+$("discardBtn").onclick = () => { if (confirm("Discard this recording?")) { $("savedBar").hidden = true; recorder.save([]); } };
+window.addEventListener("beforeunload", e => { if (recorder.isRecording() || !$("savedBar").hidden) { e.preventDefault(); e.returnValue = ""; } });

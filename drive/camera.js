@@ -9,7 +9,7 @@ export async function open(which, video) {
   if (streams[which]) return true;
   set("cams." + which, "opening");
   const other = which === "front" ? "rear" : "front";
-  const constraints = { audio: false, video: { facingMode: { exact: FACING[which] }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } } };
+  const constraints = { audio: false, video: { facingMode: { exact: FACING[which] }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } };
   try {
     let s;
     try { s = await navigator.mediaDevices.getUserMedia(constraints); }
@@ -46,9 +46,12 @@ async function stillLive(which) {
 }
 export function close(which, video) {
   if (streams[which]) streams[which].getTracks().forEach(t => t.stop());
+  if (streams[which]) closeListeners.forEach(fn => fn(which));
   streams[which] = null; if (video) video.srcObject = null;
   set("cams." + which, "closed");
 }
 export const isOpen = which => !!streams[which];
+export const stream = which => streams[which];
+const closeListeners = new Set(); export const onClose = fn => closeListeners.add(fn);
 export function pauseAll() { Object.values(streams).forEach(s => s && s.getVideoTracks().forEach(t => t.enabled = false)); }
 export function resumeAll() { Object.values(streams).forEach(s => s && s.getVideoTracks().forEach(t => t.enabled = true)); }

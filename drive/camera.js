@@ -41,7 +41,8 @@ export async function open(which, video) {
 async function stillLive(which) {
   const v = document.querySelector(`video[data-cam=${which}]`); if (!v) return true;
   const t0 = v.currentTime; await new Promise(r => setTimeout(r, 800));
-  return v.currentTime > t0 && streams[which] && streams[which].getVideoTracks()[0].readyState === "live";
+  const tr = streams[which] && streams[which].getVideoTracks()[0];
+  return v.currentTime > t0 && tr && tr.readyState === "live" && !tr.muted;
 }
 export function close(which, video) {
   if (streams[which]) streams[which].getTracks().forEach(t => t.stop());

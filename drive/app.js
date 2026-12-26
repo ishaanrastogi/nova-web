@@ -13,6 +13,16 @@ import * as nova from "./personality.js";
 import * as wake from "./wake.js";
 
 const $ = id => document.getElementById(id);
+const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+const STANDALONE = matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+document.documentElement.classList.toggle("ios", IOS);
+// iPhone: let NOVA be heard even with the silent switch on (Safari 16.4+ Audio Session API)
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}
+if (IOS) {
+  $("setupNote").textContent = STANDALONE
+    ? "iPhone: turn off Portrait Orientation Lock in Control Center so NOVA Drive can go landscape."
+    : "iPhone: for full screen, tap Share → Add to Home Screen and open NOVA Drive from there. Turn off Portrait Orientation Lock in Control Center.";
+}
 const say = (text, o = {}) => { caption(text); return voice.speak(text, o); };
 function caption(t) { $("caption").textContent = t; }
 
@@ -28,19 +38,23 @@ permBtn("mic").onclick = async () => {
 permBtn("voice").onclick = async () => {
   audio.unlock(); markPerm("voice", null, "Testing…");
   try { const buf = await voice.test(); const c = audio.context(), s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.start(); markPerm("voice", true, "Working"); }
-  catch (e) { markPerm("voice", false, "Unavailable"); $("setupNote").textContent = state.voice.detail + ". Check ⚙️ Settings once driving."; }
+  catch (e) { markPerm("voice", false, "Unavailable"); voiceHelp($("setupNote")); }
 };
 subscribe(path => {
   if (path === "permissions.gps" || path === "gps") { const p = state.permissions.gps; markPerm("gps", p === "granted" ? true : p === "denied" ? false : null, p === "granted" ? "On" : p === "denied" ? "Denied" : "Allow"); }
 });
 
 $("goBtn").onclick = async () => {
+  // Everything that needs the tap itself (iPhone is strict) happens before the first await
   audio.unlock();
-  // Full screen + landscape lock (Android Chrome allows the lock only in full screen)
-  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); } catch (_) {}
+  const motion = state.permissions.motion !== "granted" ? imu.start() : null;
   gps.start();
-  if (state.permissions.motion !== "granted") imu.start();
   keepAwake();
+  // Full screen + landscape lock: Android Chrome only (iPhone Safari has neither; the home-screen app is full screen)
+  if (document.documentElement.requestFullscreen && !IOS) {
+    try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); } catch (_) {}
+  }
+  if (motion) motion.then(ok => { if (!ok) caption(IOS ? "Motion sensors are off. Allow Motion & Orientation for this site to get G-force." : "No motion readings on this device."); });
   $("setup").hidden = true; $("hud").hidden = false; document.body.classList.add("driving");
   set("phase", "driving");
   await nav.init($("map")).catch(e => caption("Map couldn't load: " + e.message));
@@ -155,8 +169,15 @@ document.querySelectorAll(".cam").forEach(sec => {
   };
   sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
 });
+let lastOpened = null;
+document.querySelectorAll(".cam [data-act=open]").forEach(b => b.addEventListener("click", () => lastOpened = b.closest(".cam").dataset.cam, true));
 subscribe(path => {
-  if (path === "cams.concurrent" && state.cams.concurrent === "no") caption("Your phone can only run one camera at a time.");
+  if (path === "cams.concurrent" && state.cams.concurrent === "no") {
+    // e.g. iPhone Safari: opening the second camera silently freezes the first. Close the frozen one honestly.
+    const other = lastOpened === "front" ? "rear" : "front", sec = other === "front" ? $("camFront") : $("camRear");
+    if (cams.isOpen(other)) { cams.close(other, sec.querySelector("video")); sec.classList.remove("open"); clearCanvas(sec); }
+    caption("Your phone can only run one camera at a time, so I switched to the " + (lastOpened === "front" ? "front" : "road") + " camera.");
+  }
   if (path === "cams.concurrent" && state.cams.concurrent === "yes") caption("Both cameras are running.");
 });
 function clearCanvas(sec) { const c = sec.querySelector("canvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
@@ -181,7 +202,8 @@ const HAZARD_LINES = {
 const hazardLast = {};
 let lastRear = 0, lastFront = 0, lastRemark = 0;
 function loop() {
-  requestAnimationFrame(loop);
+  // battery: tick fast only while a camera is open; otherwise just idle-check twice a second
+  setTimeout(loop, cams.isOpen("rear") || cams.isOpen("front") ? 100 : 500);
   if (document.hidden) return;
   const now = performance.now(), kmh = state.gps.speed * 3.6;
   if (cams.isOpen("rear") && now - lastRear > 330) {          // ~3 fps keeps the phone cool
@@ -245,7 +267,17 @@ async function checkServices() {
     el.classList.add(h.tomtom && h.groq && (h.mode !== "backend" || h.authorised) ? "ok" : "bad");
   } catch (e) { el.textContent = "Can't reach the backend: " + e.message; el.classList.add("bad"); }
 }
-function paintVoice() { const el = $("voiceStatus"); el.textContent = state.voice.status === "unknown" ? "Not tested yet" : state.voice.detail; el.className = "status " + (state.voice.status === "ok" ? "ok" : state.voice.status === "error" ? "bad" : ""); }
+// Turn the voice error into something actionable (e.g. Groq needs the Orpheus terms accepted once)
+function voiceHelp(el) {
+  const d = state.voice.detail || "", url = (d.match(/https:\/\/console\.groq\.com\/\S+?(?=[.\s]|$)/) || [])[0];
+  el.textContent = "";
+  if (/terms/i.test(d) && url) {
+    el.append("NOVA's voice needs a one-time approval on Groq: ");
+    const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = "accept the Orpheus terms"; el.append(a);
+    el.append(" (signed in as your Groq account's admin), then test again.");
+  } else el.textContent = d || "Voice unavailable.";
+}
+function paintVoice() { const el = $("voiceStatus"); if (state.voice.status === "error") { voiceHelp(el); el.className = "status bad"; return; } el.textContent = state.voice.status === "unknown" ? "Not tested yet" : state.voice.detail; el.className = "status " + (state.voice.status === "ok" ? "ok" : state.voice.status === "error" ? "bad" : ""); }
 subscribe(path => { if (path.startsWith("voice.") && !$("sheet").hidden) paintVoice(); });
 $("testVoice").onclick = () => { audio.unlock(); say("Hi, it's NOVA. Can you hear me okay?", { prio: 3, cat: "status", emotion: "cheerful" }); setTimeout(paintVoice, 2500); };
 [["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => {

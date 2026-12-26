@@ -147,3 +147,19 @@ body.listening .orb i{opacity:1;border-color:var(--ok);animation:ping 1.2s var(-
 }
 .flash{position:fixed;inset:0;z-index:3;pointer-events:none;box-shadow:inset 0 0 0 0 transparent;transition:box-shadow .5s}
 .flash.go{box-shadow:inset 0 0 80px 10px rgba(255,90,110,.55);transition:none}
+/* Start screen fits portrait and landscape */
+.card{min-width:0}
+.perms{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.perm{min-width:0}
+.perm b,.perm small{min-width:0;overflow-wrap:anywhere}
+.perm em{white-space:nowrap}
+.note a{color:var(--acc)}
+@media (orientation:portrait){.setup{align-items:center}.card{padding:18px}}
+/* iPhone: notch/Dynamic Island and home indicator in landscape, no rubber-band, no text magnifier */
+html.ios,html.ios body{position:fixed;inset:0;-webkit-text-size-adjust:100%;-webkit-user-select:none;-webkit-touch-callout:none}
+.scard input{-webkit-user-select:text;user-select:text}
+.nova{left:max(12px,var(--sl))}.corner{right:max(12px,var(--sr))}
+.cam.left{left:max(12px,var(--sl))}.cam.right{right:max(12px,var(--sr))}
+.cluster{bottom:max(10px,var(--sb))}
+.card{max-height:calc(100dvh - 32px)}
+.perm,.btn,.tab,.go,.sbtn{min-height:44px}

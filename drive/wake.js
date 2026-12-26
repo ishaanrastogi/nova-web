@@ -20,7 +20,7 @@ function listen() {
     rec = new SR(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true;
     rec.onresult = heard;
     rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { armed = false; set("wake.status", "denied"); set("permissions.mic", "denied"); } };
-    rec.onend = () => { rec = null; if (armed) setTimeout(listen, ++fails > 6 ? 3000 : 300); };
+    rec.onend = () => { rec = null; if (armed && !document.hidden) setTimeout(listen, ++fails > 6 ? 3000 : 300); };
     rec.start(); set("wake.status", awaiting ? "listening" : "ready"); set("permissions.mic", "granted");
   } catch (_) { rec = null; }
 }
@@ -41,4 +41,5 @@ export function begin() {
   if (armed && !rec) listen();
 }
 function done() { awaiting = false; clearTimeout(timer); set("wake.status", armed ? "ready" : "off"); }
-export const resume = listen;
+export const resume = () => { fails = 0; listen(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });

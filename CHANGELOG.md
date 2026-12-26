@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [2.0.1](updates/v2.0.1.md) | 26 Dec 2026 | NOVA Drive: start screen fits portrait, voice-terms link, iPhone motion/sound/full-screen/notch fixes, one-camera switching, battery |
 | [2.0.0](updates/v2.0.0.md) | 26 Dec 2026 | NOVA Drive: landscape AI co-driver (map, speed, G-force, route, distance), TomTom traffic and routing, IMU driving reactions, one neural voice with priorities, wake word, dual on-device camera panels, key-holding backend |
 | [1.10.0](updates/v1.10.0.md) | 11 Dec 2026 | Clean header with a slide-up menu (modes, mood, voice/language, settings); Nova keeps full PDF text and answers from it; new HUD-style Drive mode, "Drive mode selected", hello/hi wake word |
 | [1.9.0](updates/v1.9.0.md) | 11 Dec 2026 | Design pass: high-contrast readable text, one accent colour, calmer glows, consistent cards and buttons everywhere |

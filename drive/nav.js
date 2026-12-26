@@ -31,7 +31,18 @@ export async function init(el) {
 export function refreshTraffic() {
   const url = trafficTileUrl();
   if (traffic) { map.removeLayer(traffic); traffic = null; }
-  if (url) traffic = window.L.tileLayer(url, { maxZoom: 19, opacity: 0.85, zIndex: 5, attribution: "Traffic © TomTom" }).addTo(map);
+  if (url) {
+    traffic = window.L.tileLayer(url, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.9, zIndex: 5, attribution: "Traffic © TomTom", className: "traffic-tiles" }).addTo(map);
+    let told = false;   // a refused tile is an <img> error with no reason: fetch one to read TomTom's message, once
+    traffic.on("tileerror", ev => {
+      if (told) return; told = true;
+      fetch(ev.tile.src).then(async r => {
+        let m = "HTTP " + r.status; try { const d = await r.json(); m = ((d.detailedError && d.detailedError.message) || d.errorText || m) + " (HTTP " + r.status + ")"; } catch (_) {}
+        emit("traffic-error", { message: m });
+      }).catch(e => emit("traffic-error", { message: e.message }));
+    });
+    traffic.on("tileload", () => { if (state.trafficOk !== true) set("trafficOk", true); });
+  }
 }
 export function recenter() { follow = true; if (shown) map.setView([shown.lat, shown.lon], zoomFor(state.gps.speed), { animate: true }); emit("follow", { follow }); }
 const zoomFor = mps => { const k = mps * 3.6; return k > 90 ? 14.5 : k > 50 ? 15.5 : 16.5; };

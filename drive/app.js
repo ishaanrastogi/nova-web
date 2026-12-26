@@ -130,6 +130,7 @@ nav.onNav(e => {
   if (e.type === "step" && e.meters < 60) say(e.step.text, { prio: 3, cat: "nav", emotion: "calm" });
   if (e.type === "rerouting") say("Finding you a new route.", { prio: 3, cat: "nav" });
   if (e.type === "arrived") say("We're here! You made it, haha.", { prio: 3, cat: "nav", emotion: "excited" });
+  if (e.type === "traffic-error") { const x = api.explainTomTom(e.message); caption("Live traffic isn't loading: " + (x || e.message)); }
   if (e.type === "route") { const r = e.route; caption(`${r.km.toFixed(1)} km to ${r.name}, about ${r.mins} min.`); }
 });
 const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
@@ -141,12 +142,12 @@ async function findPlace(q, autoGo) {
     if (autoGo) { await go(list[0]); return list[0]; }
     list.forEach(p => { const b = document.createElement("button"); b.innerHTML = `<b></b><small></small>`; b.querySelector("b").textContent = p.name; b.querySelector("small").textContent = p.address + (p.km ? " · " + p.km.toFixed(1) + " km" : ""); b.onclick = () => go(p); box.appendChild(b); });
     box.hidden = false;
-  } catch (err) { caption(err.message); }
+  } catch (err) { const x = api.explainTomTom(err.message); caption("Search failed: " + (x || err.message)); }
 }
 async function go(p) {
   $("results").hidden = true; $("whereIn").value = ""; $("whereIn").blur();
   try { const r = await nav.routeTo(p); say(`Okay! ${p.name}, ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes${r.delayMins > 3 ? `, with ${r.delayMins} minutes of traffic` : ""}. Let's go!`, { prio: 3, cat: "nav", emotion: "excited" }); }
-  catch (err) { caption("Route failed: " + err.message); }
+  catch (err) { const x = api.explainTomTom(err.message); caption("Route failed: " + (x || err.message)); }
 }
 $("endRoute").onclick = () => { nav.clearRoute(); caption("Navigation ended."); };
 $("centerBtn").onclick = () => nav.recenter();
@@ -268,7 +269,7 @@ $("sheetClose").onclick = () => $("sheet").hidden = true;
 $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };
 $("saveSvc").onclick = () => {
   store.set("drive-backend", $("sBackend").value.trim()); store.set("drive-token", $("sToken").value.trim());
-  store.set("groq-key", $("sGroq").value.trim()); store.set("tomtom-key", $("sTomTom").value.trim());
+  store.set("groq-key", $("sGroq").value.trim()); store.set("tomtom-key", api.cleanKey($("sTomTom").value));
   nav.refreshTraffic(); checkServices();
 };
 async function checkServices() {
@@ -276,7 +277,12 @@ async function checkServices() {
   try {
     const h = await api.health();
     const lines = [h.mode === "backend" ? "Using the NOVA Drive backend." : h.mode === "phone" ? "Using keys saved on this phone." : "No services configured yet."];
-    lines.push("TomTom (traffic, routes): " + (h.tomtom ? "ready" : "missing"));
+    if (h.tomtom) {
+      const t = await api.testTomTom(); h.tomtom = t.ok;
+      lines.push("TomTom search & routes: " + (t.search === "OK" ? "working ✓" : t.search));
+      lines.push("TomTom live traffic: " + (t.tiles === "OK" ? "working ✓" : t.tiles));
+      const x = !t.ok && api.explainTomTom(t.search !== "OK" ? t.search : t.tiles); if (x) lines.push("→ " + x);
+    } else lines.push("TomTom (traffic, routes): no key saved");
     lines.push("Groq (conversation, voice): " + (h.groq ? "ready" : "missing"));
     if (h.mode === "backend" && !h.authorised) lines.push("Passphrase not accepted.");
     el.textContent = lines.join("\n"); el.style.whiteSpace = "pre-line";

@@ -6,8 +6,10 @@ const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
   token: store.get("drive-token", ""),
   groq: store.get("groq-key", ""),
-  tomtom: store.get("tomtom-key", ""),
+  tomtom: cleanKey(store.get("tomtom-key", "")),
 });
+// Keys pasted on a phone often carry spaces, line breaks or quotes: strip them
+export const cleanKey = k => String(k || "").replace(/[\s"'`<>]/g, "");
 export const mode = () => cfg().backend ? "backend" : (cfg().groq || cfg().tomtom ? "phone" : "none");
 export const hasTomTom = () => !!(cfg().backend || cfg().tomtom);
 export const hasGroq = () => !!(cfg().backend || cfg().groq);
@@ -17,7 +19,12 @@ const NOVA_BRAIN = "openai/gpt-oss-20b", NOVA_VOICE = "autumn";
 async function check(r) {
   if (r.ok) return r;
   let msg = "HTTP " + r.status;
-  try { const d = await r.clone().json(); msg = (d.error && (d.error.message || d.error)) || msg; } catch (_) {}
+  try {
+    const d = await r.clone().json();     // Groq: error.message · TomTom: detailedError.message / errorText / error.description
+    const m = (d.error && (d.error.message || d.error.description || (typeof d.error === "string" && d.error))) ||
+              (d.detailedError && d.detailedError.message) || d.errorText || d.message;
+    if (m) msg = m + " (HTTP " + r.status + ")";
+  } catch (_) {}
   const e = new Error(msg); e.status = r.status; throw e;
 }
 
@@ -56,6 +63,27 @@ export function trafficTileUrl() {
   if (c.backend) return c.backend + "/tomtom" + path + "?thickness=8&t=" + encodeURIComponent(c.token);
   if (c.tomtom) return "https://api.tomtom.com" + path + "?thickness=8&key=" + encodeURIComponent(c.tomtom);
   return null;
+}
+// A real check that TomTom accepts the key, for search/routing and for the traffic tiles (two separate APIs)
+export async function testTomTom() {
+  const c = cfg(); if (!c.backend && !c.tomtom) return { ok: false, search: "no key saved", tiles: "no key saved" };
+  const out = { ok: true };
+  try { await tomtom("/search/2/search/Gurgaon.json", { limit: 1 }); out.search = "OK"; }
+  catch (e) { out.ok = false; out.search = e.message; }
+  try {
+    const u = trafficTileUrl().replace("{z}", "12").replace("{x}", "2925").replace("{y}", "1714");
+    const r = await fetch(u); await check(r);
+    const b = await r.blob(); out.tiles = /image/.test(b.type) ? "OK" : "unexpected reply (" + b.type + ")";
+    if (out.tiles !== "OK") out.ok = false;
+  } catch (e) { out.ok = false; out.tiles = e.message; }
+  return out;
+}
+export function explainTomTom(msg) {
+  if (/401|missing valid authentication|invalid key/i.test(msg)) return "TomTom doesn't recognise this key. Re-copy it from developer.tomtom.com → Dashboard → Keys (the whole key, nothing else).";
+  if (/403|forbidden|not authorized|developer inactive|inactive/i.test(msg)) return "TomTom refused this key for this API. In the TomTom dashboard, open the key and make sure all APIs (Search, Routing, Traffic) are enabled and no domain restriction blocks ishaanrastogi.github.io.";
+  if (/429|over.*limit|quota|qps/i.test(msg)) return "TomTom's free daily limit was reached. It resets tomorrow.";
+  if (/failed to fetch|network|load failed/i.test(msg)) return "Couldn't reach TomTom: check the phone's internet connection.";
+  return "";
 }
 export async function health() {
   const c = cfg();

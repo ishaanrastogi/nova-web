@@ -1,0 +1,274 @@
+// NOVA Drive: integration of all modules + UI.
+import { state, set, subscribe, store } from "./state.js";
+import * as api from "./api.js";
+import * as audio from "./audio.js";
+import * as voice from "./voice.js";
+import * as imu from "./imu.js";
+import * as events from "./events.js";
+import * as gps from "./gps.js";
+import * as nav from "./nav.js";
+import * as cams from "./camera.js";
+import * as vision from "./vision.js";
+import * as nova from "./personality.js";
+import * as wake from "./wake.js";
+
+const $ = id => document.getElementById(id);
+const say = (text, o = {}) => { caption(text); return voice.speak(text, o); };
+function caption(t) { $("caption").textContent = t; }
+
+// ── Setup screen: independent permissions ──────────────────────────────────
+const permBtn = k => document.querySelector(`.perm[data-perm=${k}]`);
+function markPerm(k, ok, label) { const b = permBtn(k); if (!b) return; b.classList.toggle("ok", ok === true); b.classList.toggle("bad", ok === false); b.querySelector("em").textContent = label; }
+permBtn("gps").onclick = () => { gps.start(); markPerm("gps", null, "Asking…"); };
+permBtn("motion").onclick = async () => { const ok = await imu.start(); markPerm("motion", ok, ok ? "On" : "Unavailable"); };
+permBtn("mic").onclick = async () => {
+  try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); set("permissions.mic", "granted"); markPerm("mic", wake.supported, wake.supported ? "On" : "No speech recognition"); }
+  catch (_) { set("permissions.mic", "denied"); markPerm("mic", false, "Denied"); }
+};
+permBtn("voice").onclick = async () => {
+  audio.unlock(); markPerm("voice", null, "Testing…");
+  try { const buf = await voice.test(); const c = audio.context(), s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.start(); markPerm("voice", true, "Working"); }
+  catch (e) { markPerm("voice", false, "Unavailable"); $("setupNote").textContent = state.voice.detail + ". Check ⚙️ Settings once driving."; }
+};
+subscribe(path => {
+  if (path === "permissions.gps" || path === "gps") { const p = state.permissions.gps; markPerm("gps", p === "granted" ? true : p === "denied" ? false : null, p === "granted" ? "On" : p === "denied" ? "Denied" : "Allow"); }
+});
+
+$("goBtn").onclick = async () => {
+  audio.unlock();
+  // Full screen + landscape lock (Android Chrome allows the lock only in full screen)
+  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); } catch (_) {}
+  gps.start();
+  if (state.permissions.motion !== "granted") imu.start();
+  keepAwake();
+  $("setup").hidden = true; $("hud").hidden = false; document.body.classList.add("driving");
+  set("phase", "driving");
+  await nav.init($("map")).catch(e => caption("Map couldn't load: " + e.message));
+  if (!api.hasTomTom()) caption("Add a TomTom key or the backend in ⚙️ for traffic and routes.");
+  voice.prewarm(nova.PREWARM);
+  say("Drive mode selected.", { prio: 3, cat: "status", emotion: "cheerful" });
+  if (state.permissions.mic !== "denied" && wake.supported) wake.start({ wake: onWake, command: onCommand });
+  loop();
+};
+$("exitBtn").onclick = () => { teardown(); location.href = "../"; };
+
+// ── Wake lock: keep the screen on (re-acquired after the page comes back) ──
+let lock = null;
+async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch (_) { lock = null; } }
+document.addEventListener("visibilitychange", () => {
+  if (state.phase !== "driving") return;
+  if (document.hidden) { cams.pauseAll(); }                       // suspension: stop camera + vision work
+  else { keepAwake(); cams.resumeAll(); wake.resume(); nav.invalidate(); }
+});
+function teardown() { gps.stop(); imu.stop(); wake.stop(); voice.stop(); ["front", "rear"].forEach(w => cams.close(w, document.querySelector(`video[data-cam=${w}]`))); if (lock) lock.release().catch(() => {}); }
+
+// ── Dashboard rendering (throttled: ~10 fps for G, on change for the rest) ──
+subscribe(path => {
+  if (path === "gps") $("spd").textContent = Math.round(state.gps.speed * 3.6);
+  if (path === "odo") { $("tripKm").textContent = state.odo.trip.toFixed(1); $("totalKm").textContent = state.odo.total < 100 ? state.odo.total.toFixed(1) : Math.round(state.odo.total); }
+  if (path === "route") paintRoute();
+  if (path === "voice.speaking") document.body.classList.toggle("speaking", state.voice.speaking);
+  if (path === "wake.status") document.body.classList.toggle("listening", state.wake.status === "listening");
+});
+let gT = 0;
+imu.onSample(({ t, long, lat }) => {
+  if (t - gT < 100) return; gT = t;
+  const k = 46 / 1.0, x = Math.max(-1, Math.min(1, -lat)), y = Math.max(-1, Math.min(1, -long));   // 1 g at the outer ring; braking pushes the dot forward
+  const d = $("gdot"); d.setAttribute("cx", 50 + x * k); d.setAttribute("cy", 50 + y * k);
+  const g = Math.hypot(long, lat); $("gval").textContent = g.toFixed(2);
+  d.style.fill = g > 0.5 ? "var(--bad)" : g > 0.3 ? "var(--warn)" : "var(--acc)";
+});
+
+// ── Driving events → NOVA reactions ──
+events.onEvent(ev => {
+  const r = nova.reaction(ev); if (!r) return;
+  say(r.text, { prio: r.prio || 2, cat: r.cat || "reaction", emotion: r.emotion });
+  if (ev.type === "brake" && ev.peak > 0.6) flash();
+});
+function flash() { let f = document.querySelector(".flash"); if (!f) { f = document.createElement("div"); f.className = "flash"; document.body.appendChild(f); } f.classList.add("go"); setTimeout(() => f.classList.remove("go"), 120); }
+
+// ── Navigation UI + spoken guidance ──
+const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m";
+function paintRoute() {
+  const r = state.route; $("guide").hidden = !r; if (!r) return;
+  const s = r.steps[r.nextIdx];
+  $("nextText").textContent = s ? s.text : "Continue"; $("nextDist").textContent = r.nextMeters != null ? fmtDist(r.nextMeters) : "";
+  $("routeName").textContent = r.name; $("remKm").textContent = r.remainingKm.toFixed(1);
+  $("eta").textContent = r.arrive.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("delay").textContent = r.delayMins ? "+" + r.delayMins + " min traffic" : "";
+}
+nav.onNav(e => {
+  if (e.type === "approach") say("In " + fmtDist(e.meters).replace(" m", " metres") + ", " + lower(e.step.text), { prio: 3, cat: "nav", emotion: "warm" });
+  if (e.type === "step" && e.meters < 60) say(e.step.text, { prio: 3, cat: "nav", emotion: "calm" });
+  if (e.type === "rerouting") say("Finding you a new route.", { prio: 3, cat: "nav" });
+  if (e.type === "arrived") say("We're here! You made it, haha.", { prio: 3, cat: "nav", emotion: "excited" });
+  if (e.type === "route") { const r = e.route; caption(`${r.km.toFixed(1)} km to ${r.name}, about ${r.mins} min.`); }
+});
+const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
+$("whereForm").onsubmit = async e => { e.preventDefault(); const q = $("whereIn").value.trim(); if (q) await findPlace(q); };
+async function findPlace(q, autoGo) {
+  try {
+    const list = await nav.search(q); const box = $("results"); box.innerHTML = "";
+    if (!list.length) { caption("I couldn't find " + q + "."); return null; }
+    if (autoGo) { await go(list[0]); return list[0]; }
+    list.forEach(p => { const b = document.createElement("button"); b.innerHTML = `<b></b><small></small>`; b.querySelector("b").textContent = p.name; b.querySelector("small").textContent = p.address + (p.km ? " · " + p.km.toFixed(1) + " km" : ""); b.onclick = () => go(p); box.appendChild(b); });
+    box.hidden = false;
+  } catch (err) { caption(err.message); }
+}
+async function go(p) {
+  $("results").hidden = true; $("whereIn").value = ""; $("whereIn").blur();
+  try { const r = await nav.routeTo(p); say(`Okay! ${p.name}, ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes${r.delayMins > 3 ? `, with ${r.delayMins} minutes of traffic` : ""}. Let's go!`, { prio: 3, cat: "nav", emotion: "excited" }); }
+  catch (err) { caption("Route failed: " + err.message); }
+}
+$("endRoute").onclick = () => { nav.clearRoute(); caption("Navigation ended."); };
+$("centerBtn").onclick = () => nav.recenter();
+
+// ── Conversation ──
+const WAKE_REPLIES = [["Yes?", "cheerful"], ["Mm-hm, I'm listening.", "warm"], ["Hey you! What's up?", "excited"]];
+function onWake() { const [t, e] = WAKE_REPLIES[Math.floor(Math.random() * WAKE_REPLIES.length)]; say(t, { prio: 1, cat: "chat", emotion: e }); }
+async function onCommand(text) {
+  caption("“" + text + "”");
+  const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go)\s+(?:me\s+)?(?:to|towards)\s+(.+)/i);
+  if (navMatch) { const p = await findPlace(navMatch[1].replace(/[.?!]+$/, ""), true); if (!p) say("Hmm, I couldn't find that place.", { prio: 1, cat: "chat", emotion: "warm" }); return; }
+  if (/\b(stop|end|cancel)\b.*\b(navigation|route)\b/i.test(text)) { nav.clearRoute(); say("Navigation off.", { prio: 1, cat: "chat" }); return; }
+  try { const r = await nova.talk(text); say(r.text, { prio: 1, cat: "chat", emotion: r.emotion }); }
+  catch (e) { caption("I couldn't think just now: " + e.message); }
+}
+$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.interrupt(); return; } wake.begin(); onWake(); };
+
+// ── Cameras + vision ──
+document.querySelectorAll(".cam").forEach(sec => {
+  const which = sec.dataset.cam, video = sec.querySelector("video"), msg = sec.querySelector(".msg"), st = sec.querySelector(".st");
+  sec.querySelector("[data-act=open]").onclick = async () => {
+    sec.classList.add("open"); msg.textContent = "Starting camera…";
+    const ok = await cams.open(which, video);
+    if (!ok) {
+      const s = state.cams[which];
+      msg.textContent = s === "busy" ? "Your phone won't run both cameras at once. Close the other camera to use this one."
+        : s === "denied" ? "Camera permission was denied. Allow it in Chrome's site settings."
+        : "This camera couldn't start on this phone.";
+      return;
+    }
+    msg.textContent = "Loading on-device recognition…";
+    try { which === "rear" ? await vision.initRear() : await vision.initFront(); msg.textContent = ""; }
+    catch (e) { msg.textContent = ""; st.textContent = "recognition unavailable"; console.warn(e); }
+  };
+  sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
+});
+subscribe(path => {
+  if (path === "cams.concurrent" && state.cams.concurrent === "no") caption("Your phone can only run one camera at a time.");
+  if (path === "cams.concurrent" && state.cams.concurrent === "yes") caption("Both cameras are running.");
+});
+function clearCanvas(sec) { const c = sec.querySelector("canvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); }
+function drawBoxes(sec, res) {
+  const c = sec.querySelector("canvas"), v = sec.querySelector("video");
+  c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio;
+  const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height);
+  // object-fit: cover mapping
+  const s = Math.max(c.width / v.videoWidth, c.height / v.videoHeight), ox = (c.width - v.videoWidth * s) / 2, oy = (c.height - v.videoHeight * s) / 2;
+  g.lineWidth = 2 * devicePixelRatio; g.font = `${11 * devicePixelRatio}px system-ui`;
+  res.objs.forEach(o => {
+    const [x, y, w, h] = o.box, X = ox + x * v.videoWidth * s, Y = oy + y * v.videoHeight * s, W = w * v.videoWidth * s, H = h * v.videoHeight * s;
+    const hot = res.hazards.length && o.ahead && (o.label === "person" || o.area > 0.12);
+    g.strokeStyle = hot ? "#FF5A6E" : "#5BD8FF"; g.strokeRect(X, Y, W, H);
+    g.fillStyle = g.strokeStyle; g.fillText(o.label + " " + Math.round(o.score * 100) + "%", X + 3, Y > 14 ? Y - 4 : Y + 12);
+  });
+}
+const HAZARD_LINES = {
+  pedestrian: ["Careful, there's someone on the road ahead!", "urgent"], animal: ["Watch out, animal on the road!", "urgent"],
+  closing: ["Easy, we're closing in on the car ahead!", "urgent"], "stop sign": ["Stop sign coming up.", "calm"],
+};
+const hazardLast = {};
+let lastRear = 0, lastFront = 0, lastRemark = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  if (document.hidden) return;
+  const now = performance.now(), kmh = state.gps.speed * 3.6;
+  if (cams.isOpen("rear") && now - lastRear > 330) {          // ~3 fps keeps the phone cool
+    lastRear = now;
+    const sec = $("camRear"), res = vision.analyseRear(sec.querySelector("video"), now, kmh);
+    if (res) {
+      drawBoxes(sec, res);
+      const n = Object.entries(res.counts).map(([k, c]) => c + " " + k).join(", ");
+      sec.querySelector(".st").textContent = n || "clear";
+      res.hazards.forEach(h => {
+        const L = HAZARD_LINES[h.kind]; if (!L || Date.now() - (hazardLast[h.kind] || 0) < 20000) return;
+        if (h.kind !== "stop sign" && kmh < 10 && state.gps.ok) return;   // only warn while moving
+        hazardLast[h.kind] = Date.now();
+        say(L[0], { prio: h.level >= 2 ? 4 : 3, cat: "hazard", emotion: L[1] });
+        if (h.level >= 2) flash();
+      });
+    }
+  }
+  if (cams.isOpen("front") && now - lastFront > 1000) {       // 1 fps is plenty for expressions
+    lastFront = now;
+    const sec = $("camFront"), f = vision.analyseFront(sec.querySelector("video"), now);
+    sec.querySelector(".st").textContent = f ? f.expr : "no face";
+  }
+}
+vision.onVision(async e => {
+  if (e.type === "drowsy" && Date.now() - (hazardLast.drowsy || 0) > 30000) {
+    hazardLast.drowsy = Date.now(); say("Hey! Eyes open for me. Do you want to pull over for a break?", { prio: 4, cat: "hazard", emotion: "urgent" }); flash();
+  }
+  // occasional natural remark about his expression (rare, and never while guidance or events are speaking)
+  if (e.type === "expression" && ["smiling", "yawning", "surprised"].includes(e.expr) && Date.now() - lastRemark > 90000 && !audio.busy() && api.hasGroq()) {
+    lastRemark = Date.now();
+    try { const r = await nova.remark(`he is ${e.expr}`); say(r.text, { prio: 0, cat: "remark", emotion: r.emotion }); } catch (_) {}
+  }
+});
+
+// ── Settings ──
+const ths = () => events.thresholds();
+function openSettings() {
+  $("sBackend").value = store.get("drive-backend", ""); $("sToken").value = store.get("drive-token", "");
+  $("sGroq").value = store.get("groq-key", ""); $("sTomTom").value = store.get("tomtom-key", "");
+  [["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => { const i = $(id); i.value = ths()[k].enter; i.nextElementSibling.textContent = (+i.value).toFixed(2) + " g"; });
+  paintVoice(); checkServices(); diag(); $("sheet").hidden = false;
+}
+$("setBtn").onclick = openSettings;
+$("sheetClose").onclick = () => $("sheet").hidden = true;
+$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };
+$("saveSvc").onclick = () => {
+  store.set("drive-backend", $("sBackend").value.trim()); store.set("drive-token", $("sToken").value.trim());
+  store.set("groq-key", $("sGroq").value.trim()); store.set("tomtom-key", $("sTomTom").value.trim());
+  nav.refreshTraffic(); checkServices();
+};
+async function checkServices() {
+  const el = $("svcStatus"); el.className = "status"; el.textContent = "Checking…";
+  try {
+    const h = await api.health();
+    const lines = [h.mode === "backend" ? "Using the NOVA Drive backend." : h.mode === "phone" ? "Using keys saved on this phone." : "No services configured yet."];
+    lines.push("TomTom (traffic, routes): " + (h.tomtom ? "ready" : "missing"));
+    lines.push("Groq (conversation, voice): " + (h.groq ? "ready" : "missing"));
+    if (h.mode === "backend" && !h.authorised) lines.push("Passphrase not accepted.");
+    el.textContent = lines.join("\n"); el.style.whiteSpace = "pre-line";
+    el.classList.add(h.tomtom && h.groq && (h.mode !== "backend" || h.authorised) ? "ok" : "bad");
+  } catch (e) { el.textContent = "Can't reach the backend: " + e.message; el.classList.add("bad"); }
+}
+function paintVoice() { const el = $("voiceStatus"); el.textContent = state.voice.status === "unknown" ? "Not tested yet" : state.voice.detail; el.className = "status " + (state.voice.status === "ok" ? "ok" : state.voice.status === "error" ? "bad" : ""); }
+subscribe(path => { if (path.startsWith("voice.") && !$("sheet").hidden) paintVoice(); });
+$("testVoice").onclick = () => { audio.unlock(); say("Hi, it's NOVA. Can you hear me okay?", { prio: 3, cat: "status", emotion: "cheerful" }); setTimeout(paintVoice, 2500); };
+[["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => {
+  $(id).oninput = e => {
+    const v = +e.target.value; e.target.nextElementSibling.textContent = v.toFixed(2) + " g";
+    const t = store.get("drive-thresholds", {}), base = events.DEFAULTS[k];
+    t[k] = { ...base, ...(t[k] || {}), enter: v, exit: +(v * 0.5).toFixed(2) }; store.set("drive-thresholds", t);
+  };
+});
+$("recal").onclick = () => { imu.recalibrate(); caption("Sensors reset. I'll relearn which way is forward as you drive."); };
+$("resetOdo").onclick = () => { if (confirm("Reset the total distance driven to 0?")) { store.set("drive-odo", 0); set("odo", { total: 0, trip: state.odo.trip }); } };
+function diag() {
+  const g = state.gps, i = state.imu, c = state.cams;
+  $("diag").textContent = [
+    `GPS: ${g.ok ? `±${Math.round(g.acc)} m` : g.error || "waiting"}`,
+    `Motion: ${i.ok ? `${i.hz} Hz, ${i.calibrated ? "forward learnt" : "learning forward"}` : i.error || "off"}`,
+    `Wake word: ${state.wake.status}`,
+    `Cameras: front ${c.front}, rear ${c.rear}, both at once: ${c.concurrent ?? "not tried"}`,
+    `Screen on: ${lock ? "yes" : "not granted"}`,
+  ].join("\n");
+}
+setInterval(() => { if (!$("sheet").hidden) diag(); }, 1000);
+
+// Restore odometer on load
+set("odo", { total: store.get("drive-odo", 0), trip: 0 });
+window.__nova = { state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools

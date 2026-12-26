@@ -1,6 +1,6 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js";
+import { store } from "./state.js?v=3.0.3-20261226232547";
 
 const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
@@ -59,11 +59,19 @@ export async function tomtom(path, params = {}) {
   const r = await fetch(url, { headers: c.backend ? { "X-Nova-Token": c.token } : {} });
   return (await check(r)).json();
 }
-export function trafficTileUrl() {
-  const c = cfg(), path = "/traffic/map/4/tile/flow/relative0-dark/{z}/{x}/{y}.png";
+// Traffic flow tile sources to try, best-looking first; the one TomTom accepts is remembered.
+// Legacy Traffic API v4 styles, then the Orbis Maps raster flow tiles (apiVersion=1, style as a query parameter).
+const ORBIS = "/maps/orbis/traffic/tile/flow/{z}/{x}/{y}.png";
+export const TRAFFIC_STYLES = ["relative0-dark", "relative0", "relative", "orbis-dark", "orbis-light"];
+export const trafficStyle = () => { const s = store.get("traffic-style", TRAFFIC_STYLES[0]); return TRAFFIC_STYLES.includes(s) ? s : TRAFFIC_STYLES[0]; };
+export function trafficTileUrl(style = trafficStyle()) {
+  const c = cfg();
+  const orbis = style.startsWith("orbis-");
+  const path = orbis ? ORBIS : "/traffic/map/4/tile/flow/" + style + "/{z}/{x}/{y}.png";
+  const extra = orbis ? "apiVersion=1&style=" + style.slice(6) + "&" : "";
   // No "thickness": TomTom rejects it with the relative0 / relative0-dark styles (HTTP 400)
-  if (c.backend) return c.backend + "/tomtom" + path + "?t=" + encodeURIComponent(c.token);
-  if (c.tomtom) return "https://api.tomtom.com" + path + "?key=" + encodeURIComponent(c.tomtom);
+  if (c.backend) return c.backend + "/tomtom" + path + "?" + extra + "t=" + encodeURIComponent(c.token);
+  if (c.tomtom) return "https://api.tomtom.com" + path + "?" + extra + "key=" + encodeURIComponent(c.tomtom);
   return null;
 }
 // A real check that TomTom accepts the key, for search/routing and for the traffic tiles (two separate APIs)
@@ -72,13 +80,28 @@ export async function testTomTom() {
   const out = { ok: true };
   try { await tomtom("/search/2/search/Gurgaon.json", { limit: 1 }); out.search = "OK"; }
   catch (e) { out.ok = false; out.search = e.message; }
-  try {
-    const u = trafficTileUrl().replace("{z}", "12").replace("{x}", "2925").replace("{y}", "1714");
-    const r = await fetch(u); await check(r);
-    const b = await r.blob(); out.tiles = /image/.test(b.type) ? "OK" : "unexpected reply (" + b.type + ")";
-    if (out.tiles !== "OK") out.ok = false;
-  } catch (e) { out.ok = false; out.tiles = e.message; }
+  const t = await findTrafficStyle(); out.tiles = t.ok ? "OK" : t.message; out.trafficStyle = t.style; if (!t.ok) out.ok = false;
   return out;
+}
+// Ask TomTom for one Delhi NCR traffic tile in each style until one is accepted (JSON error bodies say why not)
+export async function tryTrafficTile(style) {
+  const u = trafficTileUrl(style).replace("{z}", "12").replace("{x}", "2925").replace("{y}", "1714");
+  try {
+    const r = await fetch(u, { headers: { Accept: "image/png, application/json" }, cache: "no-store" });
+    if (!r.ok) { await check(r); }
+    const b = await r.blob();
+    return /image/.test(b.type) ? { ok: true } : { ok: false, message: "unexpected reply (" + (b.type || "empty") + ")" };
+  } catch (e) { return { ok: false, message: e.message }; }
+}
+export async function findTrafficStyle() {
+  let first = null;
+  for (const style of [trafficStyle(), ...TRAFFIC_STYLES.filter(x => x !== trafficStyle())]) {
+    const r = await tryTrafficTile(style);
+    if (r.ok) { store.set("traffic-style", style); return { ok: true, style }; }
+    if (!first) first = style + ": " + r.message;
+    if (!/400/.test(r.message)) break;        // a key or network problem won't be fixed by another style
+  }
+  return { ok: false, message: first };
 }
 export function explainTomTom(msg) {
   if (/401|missing valid authentication|invalid key/i.test(msg)) return "TomTom doesn't recognise this key. Re-copy it from developer.tomtom.com → Dashboard → Keys (the whole key, nothing else).";

@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [3.0.3](updates/v3.0.3.md) | 26 Dec 2026 | Updates load at once (versioned file addresses, version in ⚙️); traffic auto-picks a TomTom style that works, incl. Orbis tiles; exact TomTom reasons |
 | [3.0.2](updates/v3.0.2.md) | 26 Dec 2026 | Track Recording records cabin sound from the phone's mic; "hello" pauses during it (tap the orb to talk) |
 | [3.0.1](updates/v3.0.1.md) | 26 Dec 2026 | Live traffic fixed: removed the thickness setting TomTom rejects with the dark style (HTTP 400); TomTom errors read in all formats |
 | [3.0.0](updates/v3.0.0.md) | 26 Dec 2026 | Renamed NOVA HyperDrive: Drive only (Chat, Voice and moods removed); record asks Track Recording (both cams + G-force animation, speed, distance) or Calm Mode (both cams + speed, NOVA's voice), one combined 1080p video |

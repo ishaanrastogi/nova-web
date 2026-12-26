@@ -1,7 +1,7 @@
 // Driving event detection from measured G-forces only (no timers, no simulation).
 // Each event has an enter threshold, a lower exit threshold (hysteresis), a minimum duration and a cooldown.
-import { onSample } from "./imu.js";
-import { state, store } from "./state.js";
+import { onSample } from "./imu.js?v=3.0.3-20261226232547";
+import { state, store } from "./state.js?v=3.0.3-20261226232547";
 
 export const DEFAULTS = {
   accel:     { enter: 0.30, exit: 0.15, minMs: 350, cooldown: 15000 },

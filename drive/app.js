@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js";
-import * as api from "./api.js";
-import * as audio from "./audio.js";
-import * as voice from "./voice.js";
-import * as imu from "./imu.js";
-import * as events from "./events.js";
-import * as gps from "./gps.js";
-import * as nav from "./nav.js";
-import * as cams from "./camera.js";
-import * as vision from "./vision.js";
-import * as nova from "./personality.js";
-import * as wake from "./wake.js";
-import * as recorder from "./recorder.js";
+import { state, set, subscribe, store } from "./state.js?v=3.0.3-20261226232547";
+import * as api from "./api.js?v=3.0.3-20261226232547";
+import * as audio from "./audio.js?v=3.0.3-20261226232547";
+import * as voice from "./voice.js?v=3.0.3-20261226232547";
+import * as imu from "./imu.js?v=3.0.3-20261226232547";
+import * as events from "./events.js?v=3.0.3-20261226232547";
+import * as gps from "./gps.js?v=3.0.3-20261226232547";
+import * as nav from "./nav.js?v=3.0.3-20261226232547";
+import * as cams from "./camera.js?v=3.0.3-20261226232547";
+import * as vision from "./vision.js?v=3.0.3-20261226232547";
+import * as nova from "./personality.js?v=3.0.3-20261226232547";
+import * as wake from "./wake.js?v=3.0.3-20261226232547";
+import * as recorder from "./recorder.js?v=3.0.3-20261226232547";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -281,7 +281,8 @@ async function checkServices() {
     if (h.tomtom) {
       const t = await api.testTomTom(); h.tomtom = t.ok;
       lines.push("TomTom search & routes: " + (t.search === "OK" ? "working ✓" : t.search));
-      lines.push("TomTom live traffic: " + (t.tiles === "OK" ? "working ✓" : t.tiles));
+      lines.push("TomTom live traffic: " + (t.tiles === "OK" ? "working ✓ (" + t.trafficStyle + " style)" : t.tiles));
+      if (t.tiles === "OK") nav.refreshTraffic();
       const x = !t.ok && api.explainTomTom(t.search !== "OK" ? t.search : t.tiles); if (x) lines.push("→ " + x);
     } else lines.push("TomTom (traffic, routes): no key saved");
     lines.push("Groq (conversation, voice): " + (h.groq ? "ready" : "missing"));
@@ -318,6 +319,7 @@ function diag() {
     `GPS: ${g.ok ? `±${Math.round(g.acc)} m` : g.error || "waiting"}`,
     `Motion: ${i.ok ? `${i.hz} Hz, ${i.calibrated ? "forward learnt" : "learning forward"}` : i.error || "off"}`,
     `Wake word: ${state.wake.status}`,
+    `App version: ${window.HD_VERSION || "dev"}`,
     `Cameras: front ${c.front}, rear ${c.rear}, both at once: ${c.concurrent ?? "not tried"}`,
     `Screen on: ${lock ? "yes" : "not granted"}`,
   ].join("\n");

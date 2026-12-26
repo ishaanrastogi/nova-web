@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js";
-import { tomtom, trafficTileUrl, hasTomTom } from "./api.js";
-import { haversine } from "./gps.js";
+import { state, set, subscribe } from "./state.js?v=3.0.3-20261226232547";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.0.3-20261226232547";
+import { haversine } from "./gps.js?v=3.0.3-20261226232547";
 
 let map, me, routeLine, routeCasing, traffic, follow = true;
 let shown = null, target = null, anim = 0;
@@ -34,8 +34,10 @@ export function refreshTraffic() {
   if (url) {
     traffic = window.L.tileLayer(url, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.9, zIndex: 5, attribution: "Traffic © TomTom", className: "traffic-tiles" }).addTo(map);
     let told = false;   // a refused tile is an <img> error with no reason: fetch one to read TomTom's message, once
-    traffic.on("tileerror", ev => {
+    traffic.on("tileerror", async ev => {
       if (told) return; told = true;
+      const before = trafficStyle(), f = await findTrafficStyle();      // another style may be accepted: switch to it
+      if (f.ok) { if (f.style !== before) refreshTraffic(); return; }
       fetch(ev.tile.src).then(async r => {
         let m = "HTTP " + r.status; try { const raw = await r.text(); let t = ""; try { const d = JSON.parse(raw); t = (d.detailedError && d.detailedError.message) || d.errorText || (d.error && d.error.description) || ""; } catch (_) { const x = raw.match(/<(?:message|errorText|description)>([^<]+)</i); t = x ? x[1] : raw.replace(/<[^>]+>/g, " ").trim().slice(0, 160); } if (t) m = t + " (HTTP " + r.status + ")"; } catch (_) {}
         emit("traffic-error", { message: m });

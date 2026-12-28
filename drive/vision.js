@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.1.1-20261228203616";
+import { set } from "./state.js?v=3.1.2-20261228205944";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;

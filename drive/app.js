@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.1-20261228203616";
-import * as api from "./api.js?v=3.1.1-20261228203616";
-import * as audio from "./audio.js?v=3.1.1-20261228203616";
-import * as voice from "./voice.js?v=3.1.1-20261228203616";
-import * as imu from "./imu.js?v=3.1.1-20261228203616";
-import * as events from "./events.js?v=3.1.1-20261228203616";
-import * as gps from "./gps.js?v=3.1.1-20261228203616";
-import * as nav from "./nav.js?v=3.1.1-20261228203616";
-import * as cams from "./camera.js?v=3.1.1-20261228203616";
-import * as vision from "./vision.js?v=3.1.1-20261228203616";
-import * as guide from "./guide.js?v=3.1.1-20261228203616";
-import * as nova from "./personality.js?v=3.1.1-20261228203616";
-import * as wake from "./wake.js?v=3.1.1-20261228203616";
+import { state, set, subscribe, store } from "./state.js?v=3.1.2-20261228205944";
+import * as api from "./api.js?v=3.1.2-20261228205944";
+import * as audio from "./audio.js?v=3.1.2-20261228205944";
+import * as voice from "./voice.js?v=3.1.2-20261228205944";
+import * as imu from "./imu.js?v=3.1.2-20261228205944";
+import * as events from "./events.js?v=3.1.2-20261228205944";
+import * as gps from "./gps.js?v=3.1.2-20261228205944";
+import * as nav from "./nav.js?v=3.1.2-20261228205944";
+import * as cams from "./camera.js?v=3.1.2-20261228205944";
+import * as vision from "./vision.js?v=3.1.2-20261228205944";
+import * as guide from "./guide.js?v=3.1.2-20261228205944";
+import * as nova from "./personality.js?v=3.1.2-20261228205944";
+import * as wake from "./wake.js?v=3.1.2-20261228205944";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -138,7 +138,11 @@ const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
 $("whereForm").onsubmit = async e => { e.preventDefault(); const q = $("whereIn").value.trim(); if (q) await findPlace(q); };
 async function findPlace(q, autoGo) {
   try {
-    const list = await nav.search(q); const box = $("results"); box.innerHTML = "";
+    let list = await nav.search(q); const box = $("results"); box.innerHTML = "";
+    // nothing found: the name was probably misheard; ask her brain for the real place name and try that
+    if (!list.length && api.hasGroq()) {
+      try { const fixed = await nova.fixPlace(q); if (fixed && fixed.toLowerCase() !== q.toLowerCase()) { caption("Trying " + fixed + "…"); list = await nav.search(fixed); q = fixed; } } catch (_) {}
+    }
     if (!list.length) { caption("I couldn't find " + q + "."); return null; }
     if (autoGo) {                       // spoken: pick the closest result whose name matches what was said
       const norm = x => (x || "").toLowerCase().replace(/[^a-z0-9]/g, ""), w = norm(q);
@@ -151,11 +155,20 @@ async function findPlace(q, autoGo) {
     box.hidden = false;
   } catch (err) { const x = api.explainTomTom(err.message); caption("Search failed: " + (x || err.message)); }
 }
+const fmtMins = m => m < 60 ? m + " minutes" : Math.floor(m / 60) + (Math.floor(m / 60) === 1 ? " hour" : " hours") + (m % 60 ? " " + (m % 60) + " minutes" : "");
 async function go(p) {
   $("results").hidden = true; $("whereIn").value = ""; $("whereIn").blur();
-  try { const r = await nav.routeTo(p); say(`Okay! ${p.name}, ${r.km.toFixed(1)} kilometres, about ${r.mins} minutes${r.delayMins > 3 ? `, with ${r.delayMins} minutes of traffic` : ""}. Let's go!`, { prio: 3, cat: "nav", emotion: "excited" }); }
+  try {
+    const r = await nav.routeTo(p);
+    const at = r.arrive.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    say(`Okay! ${p.name}: ${r.km.toFixed(1)} kilometres, about ${fmtMins(r.mins)}${r.delayMins > 3 ? `, including ${r.delayMins} minutes of traffic` : ""}. We'll get there around ${at}.`, { prio: 3, cat: "nav", emotion: "excited" });
+    // first directions straight away
+    const s0 = r.steps[0], s1 = r.steps[1];
+    if (s1) say(`${s0 && !/arrive/i.test(s0.text) ? s0.text + ". " : ""}Then in ${fmtDist(Math.max(0, s1.at - (s0 ? s0.at : 0))).replace(" m", " metres").replace(" km", " kilometres")}, ${lower(s1.text)}.`, { prio: 3, cat: "nav", emotion: "calm" });
+  }
   catch (err) { const x = api.explainTomTom(err.message); caption("Route failed: " + (x || err.message)); }
 }
+$("routeName").onclick = () => nav.showOverview();          // tap the destination to see the whole route again
 $("endRoute").onclick = () => { nav.clearRoute(); caption("Navigation ended."); };
 $("centerBtn").onclick = () => nav.recenter();
 
@@ -164,10 +177,15 @@ const WAKE_REPLIES = [["Yes?", "cheerful"], ["Mm-hm, I'm listening.", "warm"], [
 function onWake() { const [t, e] = WAKE_REPLIES[Math.floor(Math.random() * WAKE_REPLIES.length)]; say(t, { prio: 1, cat: "chat", emotion: e }); }
 async function onCommand(text) {
   caption("“" + text + "”");
-  const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go)\s+(?:me\s+)?(?:to|towards)\s+(.+)/i);
+  const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go|get|head|way|show me the way|how (?:do|can) i get)\s+(?:me\s+)?(?:back\s+)?(?:to|towards|till)\s+(?:the\s+)?(.+)/i);
   if (navMatch) { const p = await findPlace(navMatch[1].replace(/[.?!]+$/, ""), true); if (!p) say("Hmm, I couldn't find that place.", { prio: 1, cat: "chat", emotion: "warm" }); return; }
+  if (state.route && /\b(show|see|view)\b.*\b(route|whole way|full way|map)\b/i.test(text)) { nav.showOverview(); say(`Here's the whole route. ${state.route.remainingKm.toFixed(1)} kilometres to go.`, { prio: 1, cat: "nav", emotion: "calm" }); return; }
   if (/\b(stop|end|cancel)\b.*\b(navigation|route)\b/i.test(text)) { nav.clearRoute(); say("Navigation off.", { prio: 1, cat: "chat" }); return; }
-  try { const r = await nova.talk(text); say(r.text, { prio: 1, cat: "chat", emotion: r.emotion }); }
+  try {
+    const r = await nova.talk(text);
+    if (r.nav) { caption("Finding " + r.nav + "…"); const p = await findPlace(r.nav, true); if (!p) say("Hmm, I couldn't find " + r.nav + ".", { prio: 1, cat: "chat", emotion: "warm" }); return; }
+    say(r.text, { prio: 1, cat: "chat", emotion: r.emotion });
+  }
   catch (e) { caption("I couldn't think just now: " + e.message); }
 }
 $("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.interrupt(); return; } wake.begin(); onWake(); };

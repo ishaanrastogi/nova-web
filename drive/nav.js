@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.1.1-20261228203616";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.1-20261228203616";
-import { haversine } from "./gps.js?v=3.1.1-20261228203616";
+import { state, set, subscribe } from "./state.js?v=3.1.2-20261228205944";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.2-20261228205944";
+import { haversine } from "./gps.js?v=3.1.2-20261228205944";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
@@ -73,7 +73,7 @@ function moveTo(g) {
 // ── Routing (TomTom) ──
 export async function search(q) {
   if (!hasTomTom()) throw new Error("Add a TomTom key or the NOVA Drive backend in Settings");
-  const g = state.gps, params = { limit: 5, typeahead: "false" };
+  const g = state.gps, params = { limit: 5, typeahead: "false", maxFuzzyLevel: 3 };     // fuzzy level 3 tolerates misheard spellings
   if (g.lat != null) { params.lat = g.lat; params.lon = g.lon; params.radius = 80000; }
   let d = await tomtom("/search/2/search/" + encodeURIComponent(q) + ".json", params);
   // speech often splits or joins names ("world mark" / "worldmark", "cyberhub" / "cyber hub"): try the other spelling too
@@ -94,8 +94,21 @@ export async function routeTo(dest) {
   const route = { name: dest.name, dest, points, km: s.lengthInMeters / 1000, mins: Math.round(s.travelTimeInSeconds / 60),
                   delayMins: Math.round((s.trafficDelayInSeconds || 0) / 60), arrive: new Date(s.arrivalTime), steps, nextIdx: 0, remainingKm: s.lengthInMeters / 1000 };
   draw(route); set("route", route); emit("route", { route });
+  overview(route);
   return route;
 }
+// Show the whole route first (about 8 s), then go back to following the car unless he has moved the map himself
+let overviewT = null;
+function overview(route) {
+  if (!map || !routeLine) return;
+  clearTimeout(overviewT);
+  const show = () => { if (map._animatingZoom) { map.once("zoomend", show); return; }
+    follow = false; emit("follow", { follow, overview: true });
+    try { map.fitBounds(routeLine.getBounds().extend([state.gps.lat, state.gps.lon]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 120], animate: false }); } catch (_) {} };
+  show();
+  overviewT = setTimeout(() => { if (state.route === route) recenter(); }, 8000);
+}
+export function showOverview() { if (state.route) overview(state.route); }
 export function clearRoute() { if (routeLine) { map.removeLayer(routeLine); map.removeLayer(routeCasing); } routeLine = null; set("route", null); }
 function draw(route, tries = 0) {
   const L = window.L;
@@ -122,11 +135,16 @@ function progress(g) {
   for (let i = 0; i < r.points.length; i += 2) { const d = haversine(g, { lat: r.points[i][0], lon: r.points[i][1] }); if (d < best) { best = d; idx = i; } }
   let rem = 0; for (let i = idx; i < r.points.length - 1; i++) rem += haversine({ lat: r.points[i][0], lon: r.points[i][1] }, { lat: r.points[i + 1][0], lon: r.points[i + 1][1] });
   r.remainingKm = rem / 1000;
-  const done = r.km * 1000 - rem;
+  // distance done along the drawn line (TomTom's step offsets use the same line), not total minus a differently-measured length
+  if (r.polyLen == null) { let L = 0; for (let i = 0; i < r.points.length - 1; i++) L += haversine({ lat: r.points[i][0], lon: r.points[i][1] }, { lat: r.points[i + 1][0], lon: r.points[i + 1][1] }); r.polyLen = L; }
+  const done = Math.max(0, Math.min(r.km * 1000, (r.polyLen - rem) * (r.km * 1000 / Math.max(1, r.polyLen))));
+  r.remainingKm = Math.max(0, r.km - done / 1000);
   let next = r.steps.findIndex(s => s.at > done + 15); if (next < 0) next = r.steps.length - 1;
   const distToNext = next >= 0 ? Math.max(0, r.steps[next].at - done) : 0;
   if (next !== r.nextIdx) { r.nextIdx = next; emit("step", { step: r.steps[next], meters: distToNext }); }
   r.nextMeters = distToNext;
+  // early heads-up on faster roads, then the usual one at 120–250 m
+  if (distToNext < 650 && distToNext > 400 && (g.speed || 0) * 3.6 > 45 && !r.steps[next].early) { r.steps[next].early = true; emit("approach", { step: r.steps[next], meters: Math.round(distToNext / 50) * 50 }); }
   if (distToNext < 250 && distToNext > 120 && !r.steps[next].warned) { r.steps[next].warned = true; emit("approach", { step: r.steps[next], meters: distToNext }); }
   if (rem < 40) { emit("arrived", { route: r }); clearRoute(); return; }
   set("route", r);

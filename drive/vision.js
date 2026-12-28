@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.1.0-20261228200453";
+import { set } from "./state.js?v=3.1.1-20261228203616";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -22,7 +22,7 @@ export async function initRear() {
   if (detector) return detector;
   const L = await load();
   const opts = d => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite", delegate: d },
-    runningMode: "VIDEO", scoreThreshold: 0.45, maxResults: 12,
+    runningMode: "VIDEO", scoreThreshold: 0.3, maxResults: 15,
     categoryAllowlist: ["person", "bicycle", "car", "motorcycle", "bus", "truck", "traffic light", "stop sign", "dog", "cat", "horse", "cow", "sheep"] });
   try { detector = await L.ObjectDetector.createFromOptions(L.fileset, opts(delegate())); }
   catch (_) { detector = await L.ObjectDetector.createFromOptions(L.fileset, opts("CPU")); }
@@ -67,7 +67,10 @@ export function analyseRear(video, now, speedKmh) {
   if (!detector || video.readyState < 2) return null;
   const res = detector.detectForVideo(video, now);
   const W = video.videoWidth, H = video.videoHeight;
-  const objs = res.detections.map(d => {
+  // Per-class confidence: vehicles from 0.3 (Indian autos and e-rickshaws aren't a class of their own and score low,
+  // usually as "truck" or "car"); people, animals and signs need more, so warnings stay rare and real.
+  const MIN = { car: 0.3, truck: 0.3, bus: 0.3, motorcycle: 0.3, bicycle: 0.35, "traffic light": 0.35 };
+  const objs = res.detections.filter(d => d.categories[0].score >= (MIN[d.categories[0].categoryName] ?? 0.45)).map(d => {
     const b = d.boundingBox, c = d.categories[0];
     const cx = (b.originX + b.width / 2) / W, area = (b.width * b.height) / (W * H);
     return { label: c.categoryName, score: c.score, box: [b.originX / W, b.originY / H, b.width / W, b.height / H], cx, area, ahead: cx > 0.3 && cx < 0.7 };

@@ -3,8 +3,8 @@
 // Guided Overtaking is information for the driver, who makes every decision: it shows the passing lane, a path
 // into it, and gaps between vehicles ahead that look long enough for a 2 m × 5 m car (plus margin), and it speaks
 // up about reasons to wait. It never says "go" or "safe": a phone camera can't see blind spots or judge oncoming speed.
-import * as lanes from "./lanes.js?v=3.1.0-20261228200453";
-import { state, store } from "./state.js?v=3.1.0-20261228200453";
+import * as lanes from "./lanes.js?v=3.1.1-20261228203616";
+import { state, store } from "./state.js?v=3.1.1-20261228203616";
 
 const VEH = new Set(["car", "truck", "bus", "motorcycle", "bicycle"]);
 // Hard-coded car size (Ishaan's car and his friend's): 2 m wide, 5 m long.
@@ -89,6 +89,48 @@ function findGaps(L, xl, xr, vw) {
   return out.filter(gp => gp.yNear > gp.yFar + 2);
 }
 
+// A vehicle in our own lane, close enough to matter: within ~2.5 s of travel, and at least 12 m / at most 45 m.
+let lastFlow = null, flowSaid = null, blockHist = [], sideHist = [], lastBlock = null;
+export const flow = () => lastFlow;
+function inLaneVehicles(L, xl, xr, vw) {
+  const rear = state.vision && state.vision.rear; if (!rear || performance.now() - rear.t > 1500) return [];
+  return rear.objs.filter(o => VEH.has(o.label)).map(o => {
+    const yb = (o.box[1] + o.box[3]) * L.h, xc = (o.box[0] + o.box[2] / 2) * L.w;
+    return { o, yb, yt: o.box[1] * L.h, xc, x0: o.box[0] * L.w, x1: (o.box[0] + o.box[2]) * L.w, d: distM(o, vw) };
+  }).filter(v => v.yb > L.vanishY && isFinite(v.d));
+}
+function blocker(L, xl, xr, vw, kmh) {
+  const reach = Math.min(45, Math.max(12, (kmh / 3.6) * 2.5));
+  return inLaneVehicles(L, xl, xr, vw).filter(v => v.xc > xl(v.yb) && v.xc < xr(v.yb) && v.d < reach).sort((a, b) => a.d - b.d)[0] || null;
+}
+// The lane beside ours on one side counts as open only if: the line between is dashed (not solid, not unclear),
+// no vehicle is seen in it within 40 m, and we're not in a bend. Traffic keeps left, so the right side is tried first.
+function openSide(L, xl, xr, vw, prefer) {
+  if (state.imu.ok && Math.abs(state.imu.yaw || 0) > 8) return null;
+  let order = keepSide() === "left" ? ["right", "left"] : ["left", "right"];
+  if (prefer) order = [prefer, ...order.filter(n => n !== prefer)];
+  const lft = L.left, rgt = L.right;
+  for (const name of order) {
+    const paint = name === "right" ? L.rightPaint : L.leftPaint;
+    if (!paint || paint.kind !== "dashed") continue;
+    const a = name === "right" ? rgt : lft, b = name === "right" ? lft : rgt;
+    const o = { a: 2 * a.a - b.a, b: 2 * a.b - b.b };
+    const xi = y => a.a * y + a.b, xo = y => o.a * y + o.b;
+    const lo = y => Math.min(xi(y), xo(y)), hi = y => Math.max(xi(y), xo(y));
+    // the camera must actually see that lane: its middle has to be inside the picture over the stretch we'd use
+    const yMid = L.vanishY + (L.h - L.vanishY) * 0.45, yLow = L.vanishY + (L.h - L.vanishY) * 0.75;
+    if ([yMid, yLow].some(y => { const c = (xi(y) + xo(y)) / 2; return c < L.w * 0.04 || c > L.w * 0.96; })) continue;
+    // a vehicle sitting on the line between can make a solid line look dashed: then we don't know, so it isn't open
+    const onLine = inLaneVehicles(L, xl, xr, vw).some(v => v.x0 < xi(v.yb) && v.x1 > xi(v.yb));
+    if (onLine) continue;
+    const busy = inLaneVehicles(L, xl, xr, vw).some(v => v.d < 40 && v.x1 > lo(v.yb) && v.x0 < hi(v.yb) && !(v.xc > xl(v.yb) && v.xc < xr(v.yb)));
+    // and nothing that isn't road (barricade, parked cart, animal...) in that lane, as far up as the camera can tell
+    const oy = busy ? null : lanes.obstacleRow(L, lo, hi);
+    if (!busy && oy == null) return { name, xi, xo };
+  }
+  return null;
+}
+
 // ── Drawing ──
 function frame() {
   if (!video || video.readyState < 2) return;
@@ -96,6 +138,7 @@ function frame() {
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
   g.clearRect(0, 0, cw, ch);
   const L = lanes.analyse(video); if (!L) return;
+  if (!L.ok) { lastFlow = null; blockHist = []; sideHist = []; }
   // object-fit: cover mapping from analysis pixels to screen pixels
   const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(cw / vw, ch / vh), ox = (cw - vw * s) / 2, oy = (ch - vh * s) / 2;
   const P = (x, y) => [ox + (x / L.w) * vw * s, oy + (y / L.h) * vh * s];
@@ -133,15 +176,58 @@ function frame() {
       g.strokeStyle = lg; if (p && p.kind === "dashed") g.setLineDash([14 * D, 12 * D]); else g.setLineDash([]);
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.setLineDash([]);
     });
-    // chevrons flowing forward along the lane centre
+    // Is a vehicle blocking our lane? Then the arrows stop behind it ("hold"), and a side lane that looks open gets a pass arrow.
+    // steadied over frames: blocked after 3 of the last 5 frames, cleared after 6 frames without; the side lane sticks once chosen
+    let rawBlock = over ? null : blocker(L, xl, xr, vw, kmh);
+    if (!rawBlock && !over) {                                   // backup: something in the lane that isn't road
+      const oy = lanes.obstacleRow(L);
+      if (oy != null && oy > yTop + (yBot - yTop) * 0.25) rawBlock = { yb: oy, yt: Math.max(yTop, oy - (yBot - yTop) * 0.25), d: NaN, generic: true };
+    }
+    blockHist.push(!!rawBlock); if (blockHist.length > 6) blockHist.shift();
+    if (rawBlock) lastBlock = rawBlock;
+    const blocked = blockHist.filter(Boolean).length >= 3 || (lastFlow && lastFlow.blocked && blockHist.some(Boolean));
+    const block = blocked && !over ? (rawBlock || lastBlock) : null;
+    const yStop = block ? Math.max(yTop, block.yb) : yTop;
+    let side = block ? openSide(L, xl, xr, vw, lastFlow && lastFlow.side) : null;
+    sideHist.push(side ? side.name : null); if (sideHist.length > 6) sideHist.shift();
+    if (side && sideHist.filter(n => n === side.name).length < 3) side = null;   // a side must look open for a few frames running
+    lastFlow = { blocked: !!block, side: side && side.name, dist: block ? block.d : null };
+    // chevrons flowing forward along the lane centre (only up to the vehicle when blocked)
     if (!over) for (let i = 0; i < 6; i++) {
       const t = ((i + phase) / 6);                           // 0 = near, 1 = far
-      const y = yBot - (yBot - yTop) * (1 - Math.pow(1 - t, 1.6));
+      const y = yBot - (yBot - yStop) * (1 - Math.pow(1 - t, 1.6));
       const c = (xl(y) + xr(y)) / 2, half = (xr(y) - xl(y)) * 0.16, hgt = half * 0.55;
       const [ax, ay] = P(c, y - hgt), [lx, ly] = P(c - half, y + hgt * 0.4), [rx, ry] = P(c + half, y + hgt * 0.4), [mx, my] = P(c, y);
       g.beginPath(); g.moveTo(lx, ly); g.lineTo(ax, ay); g.lineTo(rx, ry); g.lineTo(mx, my); g.closePath();
       g.fillStyle = `rgba(91,216,255,${(0.85 * (1 - t)).toFixed(2)})`; g.shadowColor = "#5BD8FF"; g.shadowBlur = 12 * D; g.fill(); g.shadowBlur = 0;
     }
+    if (block && !over) {
+      // hold bar just behind the vehicle
+      const [hx0, hy] = P(xl(block.yb) + (xr(block.yb) - xl(block.yb)) * 0.18, block.yb), [hx1] = P(xr(block.yb) - (xr(block.yb) - xl(block.yb)) * 0.18, block.yb);
+      g.lineWidth = 6 * D; g.lineCap = "round"; g.strokeStyle = "#5BD8FF"; g.shadowColor = "#5BD8FF"; g.shadowBlur = 14 * D;
+      g.beginPath(); g.moveTo(hx0, hy); g.lineTo(hx1, hy); g.stroke(); g.shadowBlur = 0;
+      if (side) {
+        // pass arrow: from our lane, into the open side lane, up past the vehicle
+        const cOur = y => (xl(y) + xr(y)) / 2, cSide = y => (side.xi(y) + side.xo(y)) / 2;
+        const yA = block.yb + (yBot - block.yb) * 0.55, yB = block.yb + (yBot - block.yb) * 0.15, yC = Math.max(yTop, block.yt - (block.yb - block.yt) * 0.6);
+        const p0 = P(cOur(yA), yA), p1 = P(cOur(yB), yB), p2 = P(cSide(yB), yB), p3 = P(cSide(yC), yC);
+        g.lineWidth = 9 * D; g.strokeStyle = "rgba(91,216,255,.95)"; g.shadowBlur = 16 * D;
+        g.beginPath(); g.moveTo(...p0); g.bezierCurveTo(...p1, ...p2, ...p3); g.stroke();
+        const ang = Math.atan2(p3[1] - p2[1], p3[0] - p2[0]), hd = 18 * D;
+        g.beginPath(); g.moveTo(p3[0] + Math.cos(ang) * hd, p3[1] + Math.sin(ang) * hd);
+        g.lineTo(p3[0] + Math.cos(ang + 2.4) * hd, p3[1] + Math.sin(ang + 2.4) * hd); g.lineTo(p3[0] + Math.cos(ang - 2.4) * hd, p3[1] + Math.sin(ang - 2.4) * hd);
+        g.closePath(); g.fillStyle = "#5BD8FF"; g.fill(); g.shadowBlur = 0;
+      }
+      // spoken once per blocking episode
+      const key = (side ? side.name : "none");
+      if (!flowSaid || flowSaid.key !== key || Date.now() - flowSaid.t > 20000) {
+        if (!flowSaid || Date.now() - flowSaid.t > 6000) {
+          flowSaid = { key, t: Date.now() };
+          const what = block.generic ? "Something's in our lane ahead" : "Vehicle ahead in our lane";
+          emit("say", { text: side ? `${what}. The ${side.name} lane looks open. Check your mirror first.` : `${what}. Holding behind it.`, urgent: false });
+        }
+      }
+    } else if (!block) flowSaid = null;
     // Guided Overtaking: passing lane outlined in blue, a path into it, and gaps that fit the car marked in blue
     if (over) {
       const keepLeft = keepSide() === "left", a = keepLeft ? L.right : L.left, b = keepLeft ? L.left : L.right;
@@ -189,5 +275,5 @@ function frame() {
     }
   }
   if (!over) lastGaps = [];
-  emit("frame", { gaps: over ? lastGaps.length : 0, lanes: { ok: L.ok, conf: L.conf, leftPaint: L.leftPaint, rightPaint: L.rightPaint }, reasons: over ? (reasons || []) : null, until: over ? over.until : 0 });
+  emit("frame", { flow: lastFlow, gaps: over ? lastGaps.length : 0, lanes: { ok: L.ok, conf: L.conf, leftPaint: L.leftPaint, rightPaint: L.rightPaint }, reasons: over ? (reasons || []) : null, until: over ? over.until : 0 });
 }

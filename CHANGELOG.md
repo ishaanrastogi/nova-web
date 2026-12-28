@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [3.1.1](updates/v3.1.1.md) | 28 Dec 2026 | Tested on Delhi footage: lane lock 8% → 79–96%, autos now recognised, "something in our lane" check, arrow holds behind a blocker and shows an open side lane |
 | [3.1.0](updates/v3.1.0.md) | 28 Dec 2026 | Lane guide (blue live path on lane markings), Guided overtaking (2×5 m gaps, warnings, driver decides), green-light / car-moved / speed-aware pedestrian alerts, Autumn alerts stored on the phone, recording moved to Track Cam |
 | [3.0.4](updates/v3.0.4.md) | 26 Dec 2026 | Route-by-voice crash fixed (route line drawn mid-zoom); spoken names tried split/joined; closest matching place chosen |
 | [3.0.3](updates/v3.0.3.md) | 26 Dec 2026 | Updates load at once (versioned file addresses, version in ⚙️); traffic auto-picks a TomTom style that works, incl. Orbis tiles; exact TomTom reasons |

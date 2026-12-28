@@ -1,6 +1,6 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.1.0-20261228200453";
+import { store } from "./state.js?v=3.1.1-20261228203616";
 
 const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),

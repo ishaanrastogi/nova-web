@@ -1,6 +1,6 @@
 // Audio management: one output channel for NOVA, with priorities, interruption and cooldowns.
 // Priorities: 4 safety/hazard · 3 navigation · 2 driving reaction · 1 conversation · 0 ambient remark
-import { set } from "./state.js?v=3.1.0-20261228200453";
+import { set } from "./state.js?v=3.1.1-20261228203616";
 
 let ctx = null, current = null;          // current = { prio, source, id, done }
 const queue = [];                        // waiting utterances: { prio, id, play(): Promise, cancel() }

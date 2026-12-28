@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.0-20261228200453";
-import * as api from "./api.js?v=3.1.0-20261228200453";
-import * as audio from "./audio.js?v=3.1.0-20261228200453";
-import * as voice from "./voice.js?v=3.1.0-20261228200453";
-import * as imu from "./imu.js?v=3.1.0-20261228200453";
-import * as events from "./events.js?v=3.1.0-20261228200453";
-import * as gps from "./gps.js?v=3.1.0-20261228200453";
-import * as nav from "./nav.js?v=3.1.0-20261228200453";
-import * as cams from "./camera.js?v=3.1.0-20261228200453";
-import * as vision from "./vision.js?v=3.1.0-20261228200453";
-import * as guide from "./guide.js?v=3.1.0-20261228200453";
-import * as nova from "./personality.js?v=3.1.0-20261228200453";
-import * as wake from "./wake.js?v=3.1.0-20261228200453";
+import { state, set, subscribe, store } from "./state.js?v=3.1.1-20261228203616";
+import * as api from "./api.js?v=3.1.1-20261228203616";
+import * as audio from "./audio.js?v=3.1.1-20261228203616";
+import * as voice from "./voice.js?v=3.1.1-20261228203616";
+import * as imu from "./imu.js?v=3.1.1-20261228203616";
+import * as events from "./events.js?v=3.1.1-20261228203616";
+import * as gps from "./gps.js?v=3.1.1-20261228203616";
+import * as nav from "./nav.js?v=3.1.1-20261228203616";
+import * as cams from "./camera.js?v=3.1.1-20261228203616";
+import * as vision from "./vision.js?v=3.1.1-20261228203616";
+import * as guide from "./guide.js?v=3.1.1-20261228203616";
+import * as nova from "./personality.js?v=3.1.1-20261228203616";
+import * as wake from "./wake.js?v=3.1.1-20261228203616";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -372,7 +372,8 @@ guide.onGuide(e => {
   if (e.type === "frame") {
     const l = e.lanes, kind = p => p ? p.kind : "?";
     $("gStat").textContent = !l.ok ? "Lane markings not clear: guide hidden" :
-      `Lane locked · left ${kind(l.leftPaint)}, right ${kind(l.rightPaint)}` + (e.reasons ? ` · ${e.gaps} gap${e.gaps === 1 ? "" : "s"} fit 2×5 m` : "");
+      e.flow && e.flow.blocked ? (isFinite(e.flow.dist) ? `Holding behind the vehicle ahead (~${Math.round(e.flow.dist)} m)` : "Holding: something in our lane") + (e.flow.side ? ` · ${e.flow.side} lane looks open` : "") :
+      `Lane clear · left ${kind(l.leftPaint)}, right ${kind(l.rightPaint)}` + (e.reasons ? ` · ${e.gaps} gap${e.gaps === 1 ? "" : "s"} fit 2×5 m` : "");
     $("gSpd").textContent = Math.round((state.gps.speed || 0) * 3.6);
     const r = $("gReasons");
     if (e.reasons) {

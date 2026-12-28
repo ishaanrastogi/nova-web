@@ -228,3 +228,14 @@ body.subs .nt span{-webkit-line-clamp:3}
 .greasons b{color:var(--acc);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
 .greasons p{margin:0;padding-left:12px;position:relative}.greasons p::before{content:"";position:absolute;left:0;top:.55em;width:5px;height:5px;border-radius:50%;background:var(--acc)}
 .guidebtn svg{fill:var(--acc)}
+
+/* v3.1.3: road cam only (front cam button gone); directions on the left, under NOVA's subtitles */
+#camFront{display:none}
+.route:has(.guide:not([hidden])){left:max(var(--gap),calc(var(--sl) + var(--gap)));right:auto;transform:none;
+  top:calc(var(--st) + var(--gap)*1.6 + var(--novah,56px));width:min(36vw,380px);max-height:calc(100vh - var(--st) - var(--sb) - var(--novah,56px) - 130px);overflow:hidden}
+body:has(.guide:not([hidden])) .nova,body.subs:has(.guide:not([hidden])) .nova{max-width:calc(100vw - var(--cornerw) - var(--gap)*3 - var(--sl) - var(--sr))}
+.upnext{list-style:none;margin:4px 0 0;padding:6px 0 0;border-top:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:4px}
+.upnext:empty{display:none}
+.upnext li{display:flex;gap:8px;align-items:baseline;font-size:13px;color:rgba(255,255,255,.72);line-height:1.25}
+.upnext li b{flex:0 0 auto;min-width:48px;color:#5BD8FF;font-weight:600}
+.upnext li span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}

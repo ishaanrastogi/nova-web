@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.2-20261228205944";
-import * as api from "./api.js?v=3.1.2-20261228205944";
-import * as audio from "./audio.js?v=3.1.2-20261228205944";
-import * as voice from "./voice.js?v=3.1.2-20261228205944";
-import * as imu from "./imu.js?v=3.1.2-20261228205944";
-import * as events from "./events.js?v=3.1.2-20261228205944";
-import * as gps from "./gps.js?v=3.1.2-20261228205944";
-import * as nav from "./nav.js?v=3.1.2-20261228205944";
-import * as cams from "./camera.js?v=3.1.2-20261228205944";
-import * as vision from "./vision.js?v=3.1.2-20261228205944";
-import * as guide from "./guide.js?v=3.1.2-20261228205944";
-import * as nova from "./personality.js?v=3.1.2-20261228205944";
-import * as wake from "./wake.js?v=3.1.2-20261228205944";
+import { state, set, subscribe, store } from "./state.js?v=3.1.3-20261228210146";
+import * as api from "./api.js?v=3.1.3-20261228210146";
+import * as audio from "./audio.js?v=3.1.3-20261228210146";
+import * as voice from "./voice.js?v=3.1.3-20261228210146";
+import * as imu from "./imu.js?v=3.1.3-20261228210146";
+import * as events from "./events.js?v=3.1.3-20261228210146";
+import * as gps from "./gps.js?v=3.1.3-20261228210146";
+import * as nav from "./nav.js?v=3.1.3-20261228210146";
+import * as cams from "./camera.js?v=3.1.3-20261228210146";
+import * as vision from "./vision.js?v=3.1.3-20261228210146";
+import * as guide from "./guide.js?v=3.1.3-20261228210146";
+import * as nova from "./personality.js?v=3.1.3-20261228210146";
+import * as wake from "./wake.js?v=3.1.3-20261228210146";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -125,7 +125,13 @@ function paintRoute() {
   $("routeName").textContent = r.name; $("remKm").textContent = r.remainingKm.toFixed(1);
   $("eta").textContent = r.arrive.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   $("delay").textContent = r.delayMins ? "+" + r.delayMins + " min traffic" : "";
+  // the two directions after the next one, with how far away each is from here
+  const up = $("upNext"), base = s ? s.at : 0, near = r.nextMeters != null ? r.nextMeters : 0;
+  up.innerHTML = "";
+  r.steps.slice(r.nextIdx + 1, r.nextIdx + 3).forEach(t => { const li = document.createElement("li"); li.innerHTML = "<b></b><span></span>"; li.querySelector("b").textContent = fmtDist(near + t.at - base); li.querySelector("span").textContent = t.text; up.appendChild(li); });
 }
+// directions sit on the left under NOVA's subtitles: keep them just below her bubble however many lines she's saying
+new ResizeObserver(() => document.documentElement.style.setProperty("--novah", $("nova").offsetHeight + "px")).observe($("nova"));
 nav.onNav(e => {
   if (e.type === "approach") say("In " + fmtDist(e.meters).replace(" m", " metres") + ", " + lower(e.step.text), { prio: 3, cat: "nav", emotion: "warm" });
   if (e.type === "step" && e.meters < 60) say(e.step.text, { prio: 3, cat: "nav", emotion: "calm" });

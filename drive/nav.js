@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.1.2-20261228205944";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.2-20261228205944";
-import { haversine } from "./gps.js?v=3.1.2-20261228205944";
+import { state, set, subscribe } from "./state.js?v=3.1.3-20261228210146";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.3-20261228210146";
+import { haversine } from "./gps.js?v=3.1.3-20261228210146";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;

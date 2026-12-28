@@ -1,17 +1,17 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.0.4-20261226233620";
-import * as api from "./api.js?v=3.0.4-20261226233620";
-import * as audio from "./audio.js?v=3.0.4-20261226233620";
-import * as voice from "./voice.js?v=3.0.4-20261226233620";
-import * as imu from "./imu.js?v=3.0.4-20261226233620";
-import * as events from "./events.js?v=3.0.4-20261226233620";
-import * as gps from "./gps.js?v=3.0.4-20261226233620";
-import * as nav from "./nav.js?v=3.0.4-20261226233620";
-import * as cams from "./camera.js?v=3.0.4-20261226233620";
-import * as vision from "./vision.js?v=3.0.4-20261226233620";
-import * as nova from "./personality.js?v=3.0.4-20261226233620";
-import * as wake from "./wake.js?v=3.0.4-20261226233620";
-import * as recorder from "./recorder.js?v=3.0.4-20261226233620";
+import { state, set, subscribe, store } from "./state.js?v=3.1.0-20261228200453";
+import * as api from "./api.js?v=3.1.0-20261228200453";
+import * as audio from "./audio.js?v=3.1.0-20261228200453";
+import * as voice from "./voice.js?v=3.1.0-20261228200453";
+import * as imu from "./imu.js?v=3.1.0-20261228200453";
+import * as events from "./events.js?v=3.1.0-20261228200453";
+import * as gps from "./gps.js?v=3.1.0-20261228200453";
+import * as nav from "./nav.js?v=3.1.0-20261228200453";
+import * as cams from "./camera.js?v=3.1.0-20261228200453";
+import * as vision from "./vision.js?v=3.1.0-20261228200453";
+import * as guide from "./guide.js?v=3.1.0-20261228200453";
+import * as nova from "./personality.js?v=3.1.0-20261228200453";
+import * as wake from "./wake.js?v=3.1.0-20261228200453";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -73,7 +73,7 @@ $("goBtn").onclick = async () => {
   set("phase", "driving");
   await nav.init($("map")).catch(e => caption("Map couldn't load: " + e.message));
   if (!api.hasTomTom()) caption("Add a TomTom key or the backend in ⚙️ for traffic and routes.");
-  voice.prewarm(nova.PREWARM);
+  voice.prewarm([...nova.PREWARM, ...ALERT_LINES]);
   say("Drive mode selected.", { prio: 3, cat: "status", emotion: "cheerful" });
   if (state.permissions.mic !== "denied" && wake.supported) wake.start({ wake: onWake, command: onCommand });
   loop();
@@ -85,10 +85,10 @@ let lock = null;
 async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch (_) { lock = null; } }
 document.addEventListener("visibilitychange", () => {
   if (state.phase !== "driving") return;
-  if (document.hidden) { if (!recorder.isRecording()) cams.pauseAll(); }                       // suspension: stop camera + vision work
+  if (document.hidden) cams.pauseAll();                       // suspension: stop camera + vision work
   else { keepAwake(); cams.resumeAll(); wake.resume(); nav.invalidate(); }
 });
-function teardown() { recorder.stop(); gps.stop(); imu.stop(); wake.stop(); voice.stop(); ["front", "rear"].forEach(w => cams.close(w, document.querySelector(`video[data-cam=${w}]`))); if (lock) lock.release().catch(() => {}); }
+function teardown() { guide.stop(); gps.stop(); imu.stop(); wake.stop(); voice.stop(); ["front", "rear"].forEach(w => cams.close(w, document.querySelector(`video[data-cam=${w}]`))); if (lock) lock.release().catch(() => {}); }
 
 // ── Dashboard rendering (throttled: ~10 fps for G, on change for the rest) ──
 subscribe(path => {
@@ -185,13 +185,12 @@ document.querySelectorAll(".cam").forEach(sec => {
         : "This camera couldn't start on this phone.";
       return;
     }
-    recorder.cameraOpened(which); paintRec();
     const res = cams.resolution(which); sec.querySelector(".ph b").textContent = (which === "rear" ? "Road camera" : "Front camera") + (res ? " · " + res : "");
     msg.textContent = "Loading on-device recognition…";
     try { which === "rear" ? await vision.initRear() : await vision.initFront(); msg.textContent = ""; }
     catch (e) { msg.textContent = ""; st.textContent = "recognition unavailable"; console.warn(e); }
   };
-  sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); setTimeout(paintRec, 50); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
+  sec.querySelector("[data-act=close]").onclick = () => { cams.close(which, video); sec.classList.remove("open"); msg.textContent = ""; st.textContent = ""; clearCanvas(sec); };
 });
 let lastOpened = null;
 document.querySelectorAll(".cam [data-act=open]").forEach(b => b.addEventListener("click", () => lastOpened = b.closest(".cam").dataset.cam, true));
@@ -223,6 +222,13 @@ const HAZARD_LINES = {
   pedestrian: ["Careful, there's someone on the road ahead!", "urgent"], animal: ["Watch out, animal on the road!", "urgent"],
   closing: ["Easy, we're closing in on the car ahead!", "urgent"], "stop sign": ["Stop sign coming up.", "calm"],
 };
+// While stopped: what NOVA sees, worded as information (never "go")
+const SEEN_LINES = { green: ["The light's turned green.", "cheerful"], "lead-moved": ["The car ahead is moving.", "calm"] };
+export const ALERT_LINES = [...Object.values(HAZARD_LINES), ...Object.values(SEEN_LINES), ["Drive mode selected.", "cheerful"],
+  ["Solid line here. No overtaking.", "urgent"], ["Vehicle coming in the passing lane. Wait.", "urgent"], ["There's a vehicle in the passing lane.", "calm"],
+  ["Drop back a little first, we're too close to pass.", "urgent"], ["I can't see the lane markings, so I can't check this one.", "calm"],
+  ["We're in a bend. Wait for a straight.", "calm"], ["Our turn is coming up.", "calm"], ["We're already over a hundred. Let's not.", "calm"],
+  ["Nothing flagged from the camera. Mirrors and blind spot are on you.", "calm"], ["My road recognition isn't running yet.", "calm"]];
 const hazardLast = {};
 let lastRear = 0, lastFront = 0, lastRemark = 0;
 function loop() {
@@ -253,6 +259,9 @@ function loop() {
   }
 }
 vision.onVision(async e => {
+  if (SEEN_LINES[e.type] && Date.now() - (hazardLast[e.type] || 0) > 8000) {
+    hazardLast[e.type] = Date.now(); const [t, em] = SEEN_LINES[e.type]; say(t, { prio: 3, cat: "hazard", emotion: em });
+  }
   if (e.type === "drowsy" && Date.now() - (hazardLast.drowsy || 0) > 30000) {
     hazardLast.drowsy = Date.now(); say("Hey! Eyes open for me. Do you want to pull over for a break?", { prio: 4, cat: "hazard", emotion: "urgent" }); flash();
   }
@@ -336,53 +345,40 @@ setInterval(() => { if (!$("sheet").hidden) diag(); }, 1000);
 set("odo", { total: store.get("drive-odo", 0), trip: 0 });
 window.__nova = { caption, onCommand, state, imu, events, gps, nav, voice, audio, vision, nova };   // for diagnostics in DevTools
 
-// ── Recording (dash-cam): one video per open camera ──
-let recTick = null;
-function paintRec() {
-  const any = cams.isOpen("front") || cams.isOpen("rear"), on = recorder.isRecording();
-  $("recBtn").hidden = !(any || on) || !recorder.supported();
-  $("recBtn").classList.toggle("on", on);
-}
-subscribe(path => { if (path.startsWith("cams.")) paintRec(); });
-$("recBtn").onclick = () => {
+// ── Lane guide + Guided Overtaking ──
+const gEl = $("laneView");
+async function openGuide() {
   audio.unlock();
-  if (recorder.isRecording()) { recorder.stop(); return; }
-  $("recChooser").hidden = false;          // ask which kind of recording
+  if (!cams.isOpen("rear")) {
+    $("camRear").querySelector("[data-act=open]").click();
+    for (let i = 0; i < 40 && !cams.isOpen("rear") && state.cams.rear !== "denied" && state.cams.rear !== "busy" && state.cams.rear !== "error"; i++) await new Promise(r => setTimeout(r, 150));
+  }
+  const s = cams.stream("rear");
+  if (!s) { caption("The lane guide needs the road camera, and it couldn't start."); return; }
+  gEl.hidden = false; document.body.classList.add("guiding");
+  guide.start(s, gEl.querySelector("video"), gEl.querySelector("canvas"));
+}
+function closeGuide() { guide.stop(); gEl.hidden = true; document.body.classList.remove("guiding"); $("overBtn").classList.remove("on"); $("gReasons").hidden = true; }
+$("guideBtn").onclick = openGuide;
+$("guideClose").onclick = closeGuide;
+$("overBtn").onclick = () => {
+  audio.unlock();
+  if (guide.overtaking()) { guide.stopOvertake(); return; }
+  guide.startOvertake();
 };
-document.querySelectorAll("#recChooser [data-mode]").forEach(b => b.onclick = async () => {
-  $("recChooser").hidden = true;
-  const m = b.dataset.mode;
-  if (m === "track") wake.hold(true);            // the microphone goes to the recording
-  const r = await recorder.start(m);
-  if (r.ok) {
-    const n = (cams.isOpen("front") ? 1 : 0) + (cams.isOpen("rear") ? 1 : 0);
-    caption((m === "track" ? "Track Recording" : "Calm Mode") + " started" + (n > 1 ? ", both cameras" : ", " + (cams.isOpen("front") ? "front" : "road") + " camera") +
-      (m === "track" ? (r.sound === "mic" ? ", with cabin sound. Tap me to talk." : " (no sound: " + r.micNote + ").") : "."));
-    if (m === "track" && r.sound !== "mic") wake.hold(false);
-    clearInterval(recTick); recTick = setInterval(() => {
-      const s = Math.floor((Date.now() - recorderStart) / 1000);
-      $("recTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-    }, 500);
-  } else { wake.hold(false); caption("Open a camera first, then record."); }
-  paintRec();
-});
-$("recCancel").onclick = () => { $("recChooser").hidden = true; };
-let recorderStart = 0;
-recorder.onChange(e => {
-  if (e.recording) recorderStart = e.startedAt;
-  if (!e.recording) { wake.hold(false); clearInterval(recTick); $("recTime").textContent = ""; paintRec(); }
-  if (e.finished && e.finished.length) {
-    const n = e.finished.length, mb = e.finished.reduce((a, f) => a + f.size, 0) / 1048576;
-    $("savedText").textContent = (e.mode === "track" ? "Track" : "Calm") + " video ready · " + mb.toFixed(mb < 10 ? 1 : 0) + " MB";
-    $("savedBar").hidden = false;
-    caption("Recording finished. Tap “Save to gallery” to keep it.");
+guide.onGuide(e => {
+  if (e.type === "say") say(e.text, { prio: e.urgent ? 4 : 3, cat: "hazard", emotion: e.urgent ? "urgent" : "calm" });
+  if (e.type === "overtake") { $("overBtn").classList.toggle("on", e.on); if (!e.on) $("gReasons").hidden = true; }
+  if (e.type === "frame") {
+    const l = e.lanes, kind = p => p ? p.kind : "?";
+    $("gStat").textContent = !l.ok ? "Lane markings not clear: guide hidden" :
+      `Lane locked · left ${kind(l.leftPaint)}, right ${kind(l.rightPaint)}` + (e.reasons ? ` · ${e.gaps} gap${e.gaps === 1 ? "" : "s"} fit 2×5 m` : "");
+    $("gSpd").textContent = Math.round((state.gps.speed || 0) * 3.6);
+    const r = $("gReasons");
+    if (e.reasons) {
+      const secs = Math.max(0, Math.ceil((e.until - Date.now()) / 1000));
+      r.hidden = false;
+      r.innerHTML = `<b>Guided overtaking · ${secs}s · your call</b>` + (e.reasons.length ? e.reasons.map(x => `<p>${x.t}</p>`).join("") : "<p>Nothing flagged by the camera. Check mirrors and blind spot.</p>");
+    }
   }
 });
-$("saveBtn").onclick = async () => {
-  const r = await recorder.save();
-  $("savedBar").hidden = true;
-  caption(r === "shared" ? "Saved. Pick “Save Video” in the share sheet if you haven't." : r === "downloaded" ? "Saved to Downloads. It shows in your gallery's Download album." : r === "cancelled" ? "Not saved yet." : "");
-  if (r === "cancelled") $("savedBar").hidden = false;
-};
-$("discardBtn").onclick = () => { if (confirm("Discard this recording?")) { $("savedBar").hidden = true; recorder.save([]); } };
-window.addEventListener("beforeunload", e => { if (recorder.isRecording() || !$("savedBar").hidden) { e.preventDefault(); e.returnValue = ""; } });

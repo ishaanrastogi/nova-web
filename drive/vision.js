@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.0.4-20261226233620";
+import { set } from "./state.js?v=3.1.0-20261228200453";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -38,9 +38,31 @@ export async function initFront() {
   return face;
 }
 
+// ── Traffic light colour: the detector finds the light, then we look at which lamp is lit ──
+const tl = document.createElement("canvas"), tg = tl.getContext("2d", { willReadFrequently: true });
+function lightColour(video, box) {
+  const W = video.videoWidth, H = video.videoHeight, [x, y, w, h] = box;
+  if (w * W < 6 || h * H < 12) return null;
+  tl.width = 12; tl.height = 30;
+  tg.drawImage(video, x * W, y * H, w * W, h * H, 0, 0, 12, 30);
+  const d = tg.getImageData(0, 0, 12, 30).data;
+  let red = 0, amber = 0, green = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx < 150 || mx - mn < 60) continue;                 // only bright, saturated pixels (a lit lamp)
+    if (r > 180 && g < 110) red++;
+    else if (r > 180 && g >= 110 && b < 110) amber++;
+    else if (g > 150 && g >= r) green++;
+  }
+  const best = Math.max(red, amber, green);
+  if (best < 4) return null;
+  return best === green ? "green" : best === red ? "red" : "amber";
+}
+
 // ── Rear analysis ──
 const VEH = new Set(["car", "truck", "bus", "motorcycle", "bicycle"]), ANIMAL = new Set(["dog", "cat", "horse", "cow", "sheep"]);
-let prevLead = null;
+let prevLead = null, lightHist = [], stoppedLead = null;
+// speedKmh comes from GPS (null when there's no fix)
 export function analyseRear(video, now, speedKmh) {
   if (!detector || video.readyState < 2) return null;
   const res = detector.detectForVideo(video, now);
@@ -52,8 +74,16 @@ export function analyseRear(video, now, speedKmh) {
   });
   const counts = {}; objs.forEach(o => counts[o.label] = (counts[o.label] || 0) + 1);
   const hazards = [];
+  // a person in our path: the faster we go, the further away (smaller) they can be and still matter.
+  // Roughly: warn when they're within ~3 s of travel, using the person's apparent height for distance.
+  const v = Math.max(0, speedKmh || 0) / 3.6, warnM = Math.max(12, v * 3), urgentM = Math.max(6, v * 1.6);
+  const f = (H / 2) / Math.tan(52 * Math.PI / 360);          // vertical focal length for a typical ~52° vertical view
   objs.forEach(o => {
-    if (o.label === "person" && o.ahead && o.area > 0.025) hazards.push({ kind: "pedestrian", level: o.area > 0.06 ? 2 : 1 });
+    if (o.label === "person" && o.cx > 0.22 && o.cx < 0.78) {
+      const dist = o.box[3] * H > 6 ? 1.7 * f / (o.box[3] * H) : Infinity;
+      o.dist = dist;
+      if (dist < warnM) hazards.push({ kind: "pedestrian", level: dist < urgentM ? 2 : 1, dist });
+    }
     if (ANIMAL.has(o.label) && o.ahead && o.area > 0.02) hazards.push({ kind: "animal", label: o.label, level: 2 });
     if (o.label === "stop sign" && o.area > 0.004) hazards.push({ kind: "stop sign", level: 1 });
   });
@@ -64,7 +94,27 @@ export function analyseRear(video, now, speedKmh) {
     if (lead.area > 0.12 && growth > 0.04) hazards.push({ kind: "closing", level: 2 });
   }
   prevLead = lead ? { area: lead.area, t: now } : null;
-  const out = { objs, counts, hazards, t: now };
+
+  // While we're stopped: notice the light turning green, and the car ahead moving off. Information only, never "go".
+  const events = [];
+  const stopped = speedKmh != null && speedKmh < 4;
+  const light = objs.filter(o => o.label === "traffic light" && o.box[3] * H > 12).sort((a, b) => b.area - a.area)[0];
+  const col = light ? lightColour(video, light.box) : null;
+  lightHist.push({ col, t: now }); lightHist = lightHist.filter(h => now - h.t < 6000);
+  if (col) {
+    const recent = lightHist.slice(-4).map(h => h.col), before = lightHist.slice(0, -4).map(h => h.col);
+    if (recent.filter(c => c === "green").length >= 3 && before.filter(c => c === "red" || c === "amber").length >= 2 && stopped) {
+      events.push({ kind: "green" }); lightHist = [];
+    }
+  }
+  if (stopped && lead && lead.area > 0.03) {
+    if (!stoppedLead) stoppedLead = { area: lead.area, cx: lead.cx, t: now };
+    else if (Math.abs(lead.cx - stoppedLead.cx) < 0.12 && lead.area < stoppedLead.area * 0.7 && now - stoppedLead.t > 1500) {
+      events.push({ kind: "lead-moved" }); stoppedLead = null;
+    }
+  } else stoppedLead = null;
+  events.forEach(e => emit(e.kind, e));
+  const out = { objs, counts, hazards, light: col, t: now };
   set("vision.rear", out); emit("rear", out);
   return out;
 }

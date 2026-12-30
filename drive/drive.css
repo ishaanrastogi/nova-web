@@ -289,3 +289,7 @@ body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,
 .row2{display:flex;gap:8px;flex-wrap:wrap}
 .speed{position:relative}.limit{position:absolute;top:-14px;right:-14px;width:34px;height:34px;border-radius:50%;background:#fff;border:4px solid #e53935;color:#111;font-weight:800;font-size:13px;display:grid;place-items:center}
 .limit.over{animation:limp 1s ease-in-out infinite}@keyframes limp{50%{transform:scale(1.12)}}
+.usage{display:grid;gap:8px;margin:8px 0}.usage small{color:var(--tx2);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.usage div{display:grid;gap:2px;font-size:13px;color:var(--tx)}.usage span{color:var(--tx2);font-size:12px}
+.usage i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+.usage i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:#5BD8FF}

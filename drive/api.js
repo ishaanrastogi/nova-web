@@ -1,6 +1,6 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.2.0-20261230160525";
+import { store } from "./state.js?v=3.2.1-20261230162242";
 
 const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
@@ -29,7 +29,29 @@ async function check(r) {
   const e = new Error(msg); e.status = r.status; throw e;
 }
 
+// ── Usage today (on this phone), so NOVA can keep her voice for driving and Settings can show what's left ──
+// Groq's free plan: voice (Orpheus) about 10 a minute and 100 a day; brain (GPT-OSS 20B) far more.
+export const LIMITS = { voice: 100, brain: 1000, tomtom: 2500, tiles: 50000 };
+const dayKey = () => new Date().toISOString().slice(0, 10);
+export function usage() {
+  let u; try { u = JSON.parse(localStorage.getItem("nova-usage") || "null"); } catch (_) {}
+  if (!u || u.day !== dayKey()) u = { day: dayKey(), voice: 0, brain: 0, tomtom: 0, tiles: 0, voiceMin: [] };
+  return u;
+}
+export function count(kind, n = 1) {
+  const u = usage(); u[kind] = (u[kind] || 0) + n;
+  if (kind === "voice") { const now = Date.now(); u.voiceMin = (u.voiceMin || []).filter(t => now - t < 60000).concat(now); }
+  localStorage.setItem("nova-usage", JSON.stringify(u));
+}
+// may a NEW voice clip be fetched? (stored clips are free) — the last 25 a day are kept for warnings and directions,
+// and the per-minute limit is kept for them too
+export function voiceAllowed(prio) {
+  const u = usage(), left = LIMITS.voice - u.voice, perMin = (u.voiceMin || []).filter(t => Date.now() - t < 60000).length;
+  if (prio >= 3) return left > 0 && perMin < 10;
+  return left > 25 && perMin < 7;
+}
 export async function chat(messages) {
+  count("brain");
   const model = NOVA_BRAIN;
   const c = cfg();
   const r = c.backend
@@ -42,7 +64,7 @@ export async function chat(messages) {
 }
 
 export async function tts(input, signal) {
-  const c = cfg();
+  const c = cfg(); count("voice");
   const r = c.backend
     ? await fetch(c.backend + "/groq/tts", { method: "POST", signal, headers: { "Content-Type": "application/json", "X-Nova-Token": c.token }, body: JSON.stringify({ input }) })
     : await fetch("https://api.groq.com/openai/v1/audio/speech", { method: "POST", signal,
@@ -52,6 +74,7 @@ export async function tts(input, signal) {
 }
 
 export async function tomtom(path, params = {}) {
+  count("tomtom");
   const c = cfg(), q = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => q.append(k, x)));     // arrays repeat the key
   let url;

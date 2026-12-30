@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.2.0-20261230160525";
-import * as api from "./api.js?v=3.2.0-20261230160525";
-import * as audio from "./audio.js?v=3.2.0-20261230160525";
-import * as voice from "./voice.js?v=3.2.0-20261230160525";
-import * as imu from "./imu.js?v=3.2.0-20261230160525";
-import * as events from "./events.js?v=3.2.0-20261230160525";
-import * as gps from "./gps.js?v=3.2.0-20261230160525";
-import * as nav from "./nav.js?v=3.2.0-20261230160525";
-import * as cams from "./camera.js?v=3.2.0-20261230160525";
-import * as vision from "./vision.js?v=3.2.0-20261230160525";
-import * as guide from "./guide.js?v=3.2.0-20261230160525";
-import * as nova from "./personality.js?v=3.2.0-20261230160525";
-import * as wake from "./wake.js?v=3.2.0-20261230160525";
-import * as weather from "./weather.js?v=3.2.0-20261230160525";
-import * as scene from "./scene.js?v=3.2.0-20261230160525";
-import * as countdown from "./countdown.js?v=3.2.0-20261230160525";
-import * as mapalerts from "./mapalerts.js?v=3.2.0-20261230160525";
+import { state, set, subscribe, store } from "./state.js?v=3.2.1-20261230162242";
+import * as api from "./api.js?v=3.2.1-20261230162242";
+import * as audio from "./audio.js?v=3.2.1-20261230162242";
+import * as voice from "./voice.js?v=3.2.1-20261230162242";
+import * as imu from "./imu.js?v=3.2.1-20261230162242";
+import * as events from "./events.js?v=3.2.1-20261230162242";
+import * as gps from "./gps.js?v=3.2.1-20261230162242";
+import * as nav from "./nav.js?v=3.2.1-20261230162242";
+import * as cams from "./camera.js?v=3.2.1-20261230162242";
+import * as vision from "./vision.js?v=3.2.1-20261230162242";
+import * as guide from "./guide.js?v=3.2.1-20261230162242";
+import * as nova from "./personality.js?v=3.2.1-20261230162242";
+import * as wake from "./wake.js?v=3.2.1-20261230162242";
+import * as weather from "./weather.js?v=3.2.1-20261230162242";
+import * as scene from "./scene.js?v=3.2.1-20261230162242";
+import * as countdown from "./countdown.js?v=3.2.1-20261230162242";
+import * as mapalerts from "./mapalerts.js?v=3.2.1-20261230162242";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -86,7 +86,7 @@ $("goBtn").onclick = async () => {
   set("phase", "driving");
   await nav.init($("map")).catch(e => caption("Map couldn't load: " + e.message));
   if (!api.hasTomTom()) caption("Add a TomTom key or the backend in ⚙️ for traffic and routes.");
-  voice.prewarm([...nova.PREWARM, ...ALERT_LINES]);
+  voice.prewarm([...nova.PREWARM, ...ALERT_LINES, ...NAV_PREWARM.map(t => ["\u0000[warm] " + t])]);
   say("Drive mode selected.", { prio: 3, cat: "status", emotion: "cheerful" });
   wake.onCaption(caption);
   if (state.permissions.mic !== "denied" && wake.supported) wake.start({ wake: onWake, command: onCommand });
@@ -166,14 +166,32 @@ function paintRoute() {
 new ResizeObserver(() => document.documentElement.style.setProperty("--novah", $("nova").offsetHeight + "px")).observe($("nova"));
 nav.onNav(e => {
   if (state.route && state.route.previewing && (e.type === "approach" || e.type === "step")) return;   // no turn-by-turn until he sets off
-  if (e.type === "approach") say("In " + fmtDist(e.meters).replace(" m", " metres") + ", " + lower(e.step.text), { prio: 3, cat: "nav", emotion: "warm" });
-  if (e.type === "step" && e.meters < 60) say(e.step.text, { prio: 3, cat: "nav", emotion: "calm" });
+  if (e.type === "approach") { const p = navParts(e.step.text, e.meters); say(p.join(" "), { prio: 3, cat: "nav", emotion: "warm", parts: p }); }
+  if (e.type === "step" && e.meters < 60) { const p = navParts(e.step.text); say(p.join(" "), { prio: 3, cat: "nav", emotion: "warm", parts: p }); }
   if (e.type === "rerouting") say("Finding you a new route.", { prio: 3, cat: "nav" });
   if (e.type === "arrived") say("We're here! You made it, haha.", { prio: 3, cat: "nav", emotion: "excited" });
   if (e.type === "traffic-error") { const x = api.explainTomTom(e.message); caption("Live traffic isn't loading: " + (x || e.message)); }
   if (e.type === "route") { const r = e.route; caption(`${r.km.toFixed(1)} km to ${r.name}, about ${r.mins} min.`); }
 });
 const lower = t => t.charAt(0).toLowerCase() + t.slice(1);
+// Directions as reusable voice clips: "In 200 metres," + "turn left" + "onto Golf Course Road." Distances are rounded to a
+// small fixed set and the turn words repeat, so after the first drives almost every direction plays from the phone
+// without using Groq. Road names are new clips, so they're left out when today's voice is running low (still on screen).
+const NAV_DIST = [100, 150, 200, 250, 300, 400, 500, 600, 700, 800, 1000, 1500, 2000];
+function navParts(text, meters) {
+  const m = text.replace(/\.$/, "").match(/^(.*?)(?:\s+((?:onto|on|towards|into)\s+.*))?$/i);
+  const turn = m[1], road = m[2];
+  const parts = [];
+  if (meters != null) {
+    const d = NAV_DIST.reduce((a, b) => Math.abs(b - meters) < Math.abs(a - meters) ? b : a);
+    parts.push("In " + (d >= 1000 ? (d / 1000) + (d === 1000 ? " kilometre," : " kilometres,") : d + " metres,"));
+    parts.push(lower(turn) + (road && api.usage().voice < api.LIMITS.voice - 40 ? "" : "."));
+  } else parts.push(turn + (road && api.usage().voice < api.LIMITS.voice - 40 ? "" : "."));
+  if (road && api.usage().voice < api.LIMITS.voice - 40) parts.push(road + ".");
+  return parts;
+}
+// the clips every trip needs, fetched once (slowly, outside the driving reserve)
+const NAV_PREWARM = [...NAV_DIST.slice(0, 10).map(d => "In " + d + " metres,"), "In 1 kilometre,", ...["turn left", "turn right", "keep left", "keep right", "make a U-turn", "take the exit"].flatMap(t => [t, t + ".", t.charAt(0).toUpperCase() + t.slice(1) + "."])];
 $("whereForm").onsubmit = async e => { e.preventDefault(); const q = $("whereIn").value.trim(); if (q) await findPlace(q); };
 async function findPlace(q, autoGo) {
   try {
@@ -318,6 +336,9 @@ const SEE = /\b(what (do|can) you see|what are you seeing|what'?s (ahead|in fron
 async function handleCommand(text) {
   if (/\b(stop|no|turn off|mute)\b.*\b(map|signal|crossing) (alerts?|warnings?)\b/i.test(text)) { store.set("map-alerts", false); say("Okay, no more map alerts for signals and crossings. The camera warnings stay on.", { prio: 2, cat: "status" }); return; }
   if (/\b(turn on|start|enable)\b.*\b(map|signal|crossing) (alerts?|warnings?)\b/i.test(text)) { store.set("map-alerts", true); say("Map alerts are on. I'll tell you about signals and crossings ahead.", { prio: 2, cat: "status" }); return; }
+  const res = text.match(/\b(?:switch|change|go|set)\b.*\b(4 ?k|1080 ?p?|full hd|auto(?:matic)?)\b/i);
+  if (res) { const r = /4/.test(res[1]) ? "4k" : /auto/i.test(res[1]) ? "auto" : "1080"; await setRes(r, true);
+    say(r === "auto" ? "Okay, I'll pick 1080p or 4K myself." : `Okay, road camera at ${r === "4k" ? "4K" : "1080p"}` + (cams.isOpen("rear") ? "." : " next time it opens."), { prio: 2, cat: "status" }); return; }
   if (SEE.test(text)) { say(scene.describe({ lanes: guide.active() ? laneInfo : null }), { prio: 1, cat: "chat", emotion: "calm" }); return; }
   caption("“" + text + "”");
   if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
@@ -507,11 +528,30 @@ function paintListen() {
 function paintCam() {
   const r = store.get("rear-res", "1080");
   document.querySelectorAll("#resSeg button").forEach(b => b.classList.toggle("on", b.dataset.r === r));
+  $("resNote").textContent = r === "auto" ? `Auto: 4K while the phone keeps up, 1080p when it slows. Now: ${cams.isOpen("rear") ? cams.resolution("rear") || "starting" : "camera closed"}.`
+    : r === "4k" ? "4K: sharpest for far signs and lights; the phone gets warmer." : "1080p: cooler and lighter; the default.";
   const sel = $("lensSel"), lens = store.get("rear-lens", ""), saved = store.get("rear-lenses", []);
   sel.innerHTML = '<option value="">Phone\'s default back camera</option>' + saved.map(c => `<option value="${c.id}">${c.label.replace(/[<>&"]/g, "")}</option>`).join("");
   sel.value = saved.some(c => c.id === lens) ? lens : "";
 }
-document.querySelectorAll("#resSeg button").forEach(b => b.onclick = () => { store.set("rear-res", b.dataset.r); paintCam(); });
+document.querySelectorAll("#resSeg button").forEach(b => b.onclick = () => setRes(b.dataset.r));
+// 1080p / 4K / Auto, switched live. Auto: 4K only while detection keeps up (under ~120 ms a check for a minute),
+// back to 1080p when it slows (over ~200 ms); at most one switch every 2 minutes, never during an overtake or a warning.
+let autoRes = "1080", resSwitched = 0;
+async function setRes(r, quiet) {
+  store.set("rear-res", r); paintCam();
+  if (cams.isOpen("rear") && r !== "auto") { const h = await cams.setRearSize(r); if (!quiet) caption(`Road camera at ${h ? h + "p" : r}.`); }
+  if (r === "auto") autoRes = "1080";
+}
+setInterval(async () => {
+  if (store.get("rear-res", "1080") !== "auto" || !cams.isOpen("rear") || guide.overtaking() || audio.busy() || Date.now() - resSwitched < 120000) return;
+  const p = vision.perfInfo(); if (!p.avgMs) return;
+  const next = autoRes === "1080" && p.avgMs < 120 && p.zoom ? "4k" : autoRes === "4k" && p.avgMs > 200 ? "1080" : null;
+  if (!next) return;
+  resSwitched = Date.now(); autoRes = next; const h = await cams.setRearSize(next);
+  if (next === "4k" && h && h < 2000) autoRes = "max";          // phone doesn't do 4K: stop trying
+  paintCam();
+}, 15000);
 $("lensSel").onchange = e => store.set("rear-lens", e.target.value);
 // ── "This phone": what HyperDrive can do here, tested live (not a list per model) ──
 let camList = store.get("cam-check", null);
@@ -543,7 +583,17 @@ function features() {
   add("Front and road camera together", state.cams.concurrent === "yes" ? "yes" : state.cams.concurrent === "no" ? "no" : "part", state.cams.concurrent ? "" : "not tried yet");
   return F;
 }
+async function paintUsage() {
+  const u = api.usage(), L = api.LIMITS, n = await voice.storedCount();
+  const bar = (name, used, max, note) => `<div><b>${name}</b><span>${used} of ${max}${note ? " · " + note : ""}</span><i style="--p:${Math.min(100, Math.round(used / max * 100))}%"></i></div>`;
+  $("usageInfo").innerHTML = "<small>Used today on this phone</small>"
+    + bar("NOVA's voice (new clips)", u.voice, L.voice, `${n} clips saved on the phone play free; the last 25 are kept for warnings and directions`)
+    + bar("NOVA's brain (answers)", u.brain, L.brain, "")
+    + bar("TomTom (search, routes)", u.tomtom, L.tomtom, "")
+    + bar("Traffic map tiles", u.tiles, L.tiles, "");
+}
 async function paintPhone() {
+  paintUsage();
   $("phoneName").textContent = await phoneName();
   const mark = { yes: "✓", part: "◐", no: "✕" };
   $("featList").innerHTML = features().map(f => `<li class="${f.lvl}"><i>${mark[f.lvl]}</i><b>${f.name}</b>${f.why ? `<small>${f.why.replace(/[<>&]/g, "")}</small>` : ""}</li>`).join("");

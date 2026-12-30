@@ -11,7 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.2.0-20261230160525">
+<link rel="stylesheet" href="./drive.css?v=3.2.1-20261230162242">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -124,6 +124,7 @@
     <section><h4>This phone</h4>
       <div class="status" id="phoneName">Checking…</div>
       <ul class="feats" id="featList"></ul>
+      <div class="usage" id="usageInfo"></div>
       <div class="row2"><button class="sbtn" id="camCheck">Check cameras and speed</button><button class="sbtn ghost" id="shareFeats">Share result</button></div>
       <p class="hint" id="camInfo">Each feature is tested on this phone, not looked up. The camera check opens each back camera for a moment.</p>
     </section>
@@ -139,7 +140,8 @@
       <p class="hint" id="listenNote"></p>
     </section>
     <section><h4>Road camera</h4>
-      <div class="seg" id="resSeg"><button type="button" data-r="1080">1080p</button><button type="button" data-r="4k">4K (sharper, warmer phone)</button></div>
+      <div class="seg" id="resSeg"><button type="button" data-r="1080">1080p</button><button type="button" data-r="auto">Auto</button><button type="button" data-r="4k">4K (sharper, warmer phone)</button></div>
+      <p class="hint" id="resNote"></p>
       <label>Lens <select id="lensSel"><option value="">Phone's default back camera</option></select></label>
       <p class="hint">Run "Check cameras and speed" above to list the lenses. Changes apply next time the road cam opens.</p>
     </section>
@@ -154,7 +156,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.2.0 (20261230160525)";</script>
-<script type="module" src="./app.js?v=3.2.0-20261230160525"></script>
+<script>window.HD_VERSION = "3.2.1 (20261230162242)";</script>
+<script type="module" src="./app.js?v=3.2.1-20261230162242"></script>
 </body>
 </html>

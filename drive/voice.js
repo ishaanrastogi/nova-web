@@ -1,8 +1,8 @@
 // NOVA's voice: one neural voice identity (Groq Orpheus "autumn"), expressive delivery via direction tags.
 // No browser speech synthesis and no other voice: if the service fails she stays silent and Settings shows why.
-import { tts } from "./api.js?v=3.2.0-20261230160525";
-import * as audio from "./audio.js?v=3.2.0-20261230160525";
-import { set } from "./state.js?v=3.2.0-20261230160525";
+import { tts, voiceAllowed, usage } from "./api.js?v=3.2.1-20261230162242";
+import * as audio from "./audio.js?v=3.2.1-20261230162242";
+import { set } from "./state.js?v=3.2.1-20261230162242";
 
 // Orpheus on Groq takes bracketed directions; each request is at most 200 characters.
 // Groq documents free-text 1-2 word directions ([cheerful], [excited], [whisper], [dramatic gasp], [giggling]…);
@@ -38,14 +38,17 @@ function chunks(text, tag) {
 const speakable = t => t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").replace(/https?:\/\/\S+/g, "")
   .replace(/\bkm\/h\b/gi, "kilometres an hour").replace(/\bkm\b/gi, "kilometres").replace(/\bmin\b/gi, "minutes").replace(/\bETA\b/g, "E T A");
 
-async function fetchBuffer(input, signal) {
+async function fetchBuffer(input, signal, prio = 3) {
   if (cache.has(input)) return cache.get(input);
   const p = (async () => {
     let data = await stored(input);
-    if (!data) { data = await tts(input, signal); keep(input, data); }
+    if (!data) {
+      if (!voiceAllowed(prio)) throw Object.assign(new Error("Keeping the rest of today's voice for warnings and directions"), { name: "Budget" });
+      data = await tts(input, signal); keep(input, data);
+    }
     return audio.context().decodeAudioData(data);
   })();
-  if (input.length < 90) cache.set(input, p);
+  if (input.length < 90) { cache.set(input, p); if (cache.size > 40) cache.delete(cache.keys().next().value); }   // decoded audio is big: keep the last 40
   p.catch(() => cache.delete(input));
   return p;
 }
@@ -56,16 +59,19 @@ function report(ok, detail) {
   else { failures++; set("voice.status", "error"); set("voice.detail", detail); }
 }
 
-// speak(text, { prio, cat, emotion }) → true if accepted
-export function speak(text, { prio = 1, cat = "chat", emotion = "calm" } = {}) {
+// speak(text, { prio, cat, emotion, parts }) → true if accepted.
+// parts: the sentence already split into reusable clips (directions: "In 200 metres," + "turn left" + "onto NH48"),
+// so each clip is fetched once ever and then played from the phone.
+export function speak(text, { prio = 1, cat = "chat", emotion = "calm", parts = null } = {}) {
   text = speakable(text || ""); if (!text.trim()) return false;
   if (!audio.allowed(cat, prio)) return false;
   const tag = EMOTION[emotion] || "";
-  const pieces = chunks(text, tag);
+  const pieces = parts ? parts.map(p => (tag ? tag + " " : "") + speakable(p)) : chunks(text, tag);
   audio.submit({ prio, cat, run: () => {
     const ctl = new AbortController();
     // fetch the first chunk now and the rest ahead of time, so speech is continuous
-    const bufs = pieces.map(p => fetchBuffer(p, ctl.signal).then(b => (report(true), b)).catch(e => {
+    const bufs = pieces.map(p => fetchBuffer(p, ctl.signal, prio).then(b => (report(true), b)).catch(e => {
+      if (e.name === "Budget") { set("voice.detail", "Saving today's voice for driving: answers show as subtitles (" + usage().voice + " voice clips used today)."); return null; }
       if (e.name !== "AbortError") { report(false, explain(e)); console.warn("[nova voice]", e.message); }
       return null;
     }));
@@ -97,14 +103,15 @@ function explain(e) {
 // skipping any already stored on the phone. Once stored, they never use Groq again.
 let warmQ = [], warming = false;
 export function prewarm(lines) {
-  lines.forEach(([t, e]) => warmQ.push(chunks(speakable(t), EMOTION[e] || "")[0]));
+  lines.forEach(([t, e]) => warmQ.push(t.startsWith("\u0000") ? t.slice(1) : chunks(speakable(t), EMOTION[e] || "")[0]));
   if (warming) return; warming = true;
   (async function next() {
     while (warmQ.length) {
       const input = warmQ.shift();
       if (input.length > SAVE_MAX || await stored(input)) continue;
+      if (usage().voice > 55) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 600000)); continue; }   // never eat the driving reserve
       if (audio.busy && audio.busy()) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 3000)); continue; }
-      try { await fetchBuffer(input); } catch (e) { if (e.status === 429) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 60000)); continue; } }
+      try { await fetchBuffer(input, undefined, 1); } catch (e) { if (e.status === 429) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 60000)); continue; } }
       await new Promise(r => setTimeout(r, 7000));
     }
     warming = false;

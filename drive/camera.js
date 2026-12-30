@@ -1,6 +1,6 @@
 // Two independent camera panels. Each opens and closes on its own.
 // Whether a phone can stream front AND rear at once depends on the hardware and Chrome; we genuinely try and report the result.
-import { set, state, store } from "./state.js?v=3.2.0-20261230160525";
+import { set, state, store } from "./state.js?v=3.2.1-20261230162242";
 
 const streams = { front: null, rear: null };
 const FACING = { front: "user", rear: "environment" };
@@ -92,4 +92,13 @@ export async function backCameras() {
     finally { if (s) s.getTracks().forEach(t => t.stop()); }
   }
   return out.filter(c => c.facing !== "user");
+}
+
+// Change the road camera's resolution while it runs (no reopening). Returns the height it actually gives.
+export async function setRearSize(k) {
+  const s = streams.rear; if (!s) return null;
+  const t = s.getVideoTracks()[0];
+  const want = k === "4k" ? { width: { ideal: 3840 }, height: { ideal: 2160 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  try { await t.applyConstraints({ ...want, frameRate: { ideal: 30, max: 30 } }); } catch (_) {}
+  const st = t.getSettings(); return Math.min(st.width || 0, st.height || 0);
 }

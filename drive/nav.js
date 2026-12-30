@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.2.0-20261230160525";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.2.0-20261230160525";
-import { haversine } from "./gps.js?v=3.2.0-20261230160525";
+import { state, set, subscribe } from "./state.js?v=3.2.1-20261230162242";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle, count } from "./api.js?v=3.2.1-20261230162242";
+import { haversine } from "./gps.js?v=3.2.1-20261230162242";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
@@ -34,6 +34,7 @@ export function refreshTraffic() {
   if (traffic) { map.removeLayer(traffic); traffic = null; }
   if (url) {
     traffic = window.L.tileLayer(url, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.9, zIndex: 5, attribution: "Traffic © TomTom", className: "traffic-tiles" }).addTo(map);
+    traffic.on("tileloadstart", () => count("tiles"));
     let told = false;   // a refused tile is an <img> error with no reason: fetch one to read TomTom's message, once
     traffic.on("tileerror", async ev => {
       if (told) return; told = true;

@@ -1,8 +1,8 @@
 // NOVA's voice: one neural voice identity (Groq Orpheus "autumn"), expressive delivery via direction tags.
 // No browser speech synthesis and no other voice: if the service fails she stays silent and Settings shows why.
-import { tts, voiceAllowed, usage } from "./api.js?v=3.3.1-20261230174448";
-import * as audio from "./audio.js?v=3.3.1-20261230174448";
-import { set } from "./state.js?v=3.3.1-20261230174448";
+import { tts, voiceAllowed, usage, voiceLimit } from "./api.js?v=3.3.2-20261230181514";
+import * as audio from "./audio.js?v=3.3.2-20261230181514";
+import { set } from "./state.js?v=3.3.2-20261230181514";
 
 // Orpheus on Groq takes bracketed directions; each request is at most 200 characters.
 // Groq documents free-text 1-2 word directions ([cheerful], [excited], [whisper], [dramatic gasp], [giggling]…);
@@ -95,6 +95,7 @@ function explain(e) {
     return (day ? "Groq's daily limit for NOVA's voice is used up" : "Groq's per-minute limit for NOVA's voice was hit")
       + " (free plan: 10 a minute, 100 a day). Alerts she has said before still play from the phone. " + m;
   }
+  if (e.status === 401 || e.status === 403 || /invalid api key/i.test(m)) return "Groq doesn't recognise the saved key, so NOVA can't speak. Copy it again from console.groq.com/keys and paste it into Settings → Keys.";
   if (/failed to fetch|network|load failed/i.test(m)) return "No internet connection to Groq. Alerts she has said before still play from the phone.";
   return "Voice service unavailable: " + m;
 }
@@ -109,7 +110,7 @@ export function prewarm(lines) {
     while (warmQ.length) {
       const input = warmQ.shift();
       if (input.length > SAVE_MAX || await stored(input)) continue;
-      if (usage().voice > 55) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 600000)); continue; }   // never eat the driving reserve
+      if (usage().voice > voiceLimit() * 0.55) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 600000)); continue; }   // never eat the driving reserve
       if (audio.busy && audio.busy()) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 3000)); continue; }
       try { await fetchBuffer(input, undefined, 1); } catch (e) { if (e.status === 429) { warmQ.unshift(input); await new Promise(r => setTimeout(r, 60000)); continue; } }
       await new Promise(r => setTimeout(r, 7000));

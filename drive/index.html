@@ -12,7 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.3.1-20261230174448">
+<link rel="stylesheet" href="./drive.css?v=3.3.2-20261230181514">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -120,6 +120,7 @@
       <label>Backend passphrase <input id="sToken" type="password" placeholder="your DRIVE_TOKEN"></label>
       <p class="hint">Recommended: keys stay on the backend as environment variables (see drive-backend/README). Until it's deployed you can use keys saved only on this phone:</p>
       <label>Groq key <input id="sGroq" type="password" placeholder="gsk_…"></label>
+      <label>Groq plan <select id="sPlan"><option value="free">Free (100 voice clips a day)</option><option value="dev">Developer, paid (Groq's higher limits)</option></select></label>
       <label>TomTom key <input id="sTomTom" type="password" placeholder="TomTom API key"></label>
       <button class="sbtn" id="saveSvc">Save &amp; check</button>
     </section>
@@ -162,7 +163,7 @@
   </div>
 </div>
 
-<script src="./version.js?v=3.3.1-20261230174448"></script>
-<script type="module" src="./app.js?v=3.3.1-20261230174448"></script>
+<script src="./version.js?v=3.3.2-20261230181514"></script>
+<script type="module" src="./app.js?v=3.3.2-20261230181514"></script>
 </body>
 </html>

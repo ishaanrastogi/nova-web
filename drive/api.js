@@ -1,15 +1,30 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.3.1-20261230174448";
+import { store } from "./state.js?v=3.3.2-20261230181514";
 
 const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
   token: store.get("drive-token", ""),
-  groq: store.get("groq-key", ""),
+  groq: cleanGroq(store.get("groq-key", "")),
   tomtom: cleanKey(store.get("tomtom-key", "")),
 });
 // Keys pasted on a phone often carry spaces, line breaks or quotes: strip them
 export const cleanKey = k => String(k || "").replace(/[\s"'`<>]/g, "");
+export const cleanGroq = k => cleanKey(k).replace(/^Bearer:?/i, "");
+export const groqKeyLooksRight = k => /^gsk_[A-Za-z0-9]{20,}$/.test(cleanGroq(k));
+// Plain words for a refused Groq key (voice and brain use the same one)
+export function explainGroq(e) {
+  if (e && (e.status === 401 || /invalid api key/i.test(e.message || ""))) return "Groq doesn't recognise this key. Copy it again from console.groq.com/keys and paste it into Settings → Keys.";
+  if (e && e.status === 403) return "Groq refused this key (it may be disabled or restricted). Check it at console.groq.com/keys.";
+  return null;
+}
+// A real check that Groq accepts the key: lists models, which uses none of the voice or answer allowance
+export async function testGroq() {
+  const c = cfg(); if (!c.backend && !c.groq) return { ok: false, message: "no key saved" };
+  if (c.backend) return { ok: true, message: "via backend" };
+  try { const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { "Authorization": "Bearer " + c.groq } }); await check(r); return { ok: true, message: "OK" }; }
+  catch (e) { return { ok: false, message: explainGroq(e) || e.message }; }
+}
 export const mode = () => cfg().backend ? "backend" : (cfg().groq || cfg().tomtom ? "phone" : "none");
 export const hasTomTom = () => !!(cfg().backend || cfg().tomtom);
 export const hasGroq = () => !!(cfg().backend || cfg().groq);
@@ -32,6 +47,18 @@ async function check(r) {
 // ── Usage today (on this phone), so NOVA can keep her voice for driving and Settings can show what's left ──
 // Groq's free plan: voice (Orpheus) about 10 a minute and 100 a day; brain (GPT-OSS 20B) far more.
 export const LIMITS = { voice: 100, brain: 1000, tomtom: 2500, tiles: 50000 };
+// The real daily voice limit: what Groq reports in its rate-limit headers when the browser can read them,
+// else what the owner picked in Settings (Free = 100; Developer = Groq's paid plan, no cap kept by the app)
+export function voiceLimit() {
+  const learned = +store.get("groq-voice-limit", 0);
+  if (learned > 0) return learned;
+  return store.get("groq-plan", "free") === "dev" ? 100000 : LIMITS.voice;
+}
+function learnLimits(r) {
+  const lim = +r.headers.get("x-ratelimit-limit-requests"), left = r.headers.get("x-ratelimit-remaining-requests");
+  if (lim > 0) store.set("groq-voice-limit", lim);
+  if (lim > 0 && left != null) { const u = usage(); u.voice = Math.max(u.voice, lim - +left); localStorage.setItem("nova-usage", JSON.stringify(u)); }
+}
 const dayKey = () => new Date().toISOString().slice(0, 10);
 export function usage() {
   let u; try { u = JSON.parse(localStorage.getItem("nova-usage") || "null"); } catch (_) {}
@@ -46,7 +73,7 @@ export function count(kind, n = 1) {
 // may a NEW voice clip be fetched? (stored clips are free) — the last 25 a day are kept for warnings and directions,
 // and the per-minute limit is kept for them too
 export function voiceAllowed(prio) {
-  const u = usage(), left = LIMITS.voice - u.voice, perMin = (u.voiceMin || []).filter(t => Date.now() - t < 60000).length;
+  const u = usage(), left = voiceLimit() - u.voice, perMin = (u.voiceMin || []).filter(t => Date.now() - t < 60000).length;
   if (prio >= 3) return left > 0 && perMin < 10;
   return left > 25 && perMin < 7;
 }
@@ -70,7 +97,8 @@ export async function tts(input, signal) {
     : await fetch("https://api.groq.com/openai/v1/audio/speech", { method: "POST", signal,
         headers: { "Authorization": "Bearer " + c.groq, "Content-Type": "application/json" },
         body: JSON.stringify({ model: "canopylabs/orpheus-v1-english", voice: NOVA_VOICE, input: input.slice(0, 200), response_format: "wav" }) });
-  return (await check(r)).arrayBuffer();
+  const ok = await check(r); try { learnLimits(ok); } catch (_) {}
+  return ok.arrayBuffer();
 }
 
 export async function tomtom(path, params = {}) {

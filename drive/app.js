@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.3.1-20261230174448";
-import * as api from "./api.js?v=3.3.1-20261230174448";
-import * as audio from "./audio.js?v=3.3.1-20261230174448";
-import * as voice from "./voice.js?v=3.3.1-20261230174448";
-import * as imu from "./imu.js?v=3.3.1-20261230174448";
-import * as events from "./events.js?v=3.3.1-20261230174448";
-import * as gps from "./gps.js?v=3.3.1-20261230174448";
-import * as nav from "./nav.js?v=3.3.1-20261230174448";
-import * as cams from "./camera.js?v=3.3.1-20261230174448";
-import * as vision from "./vision.js?v=3.3.1-20261230174448";
-import * as guide from "./guide.js?v=3.3.1-20261230174448";
-import * as nova from "./personality.js?v=3.3.1-20261230174448";
-import * as wake from "./wake.js?v=3.3.1-20261230174448";
-import * as weather from "./weather.js?v=3.3.1-20261230174448";
-import * as scene from "./scene.js?v=3.3.1-20261230174448";
-import * as countdown from "./countdown.js?v=3.3.1-20261230174448";
-import * as mapalerts from "./mapalerts.js?v=3.3.1-20261230174448";
+import { state, set, subscribe, store } from "./state.js?v=3.3.2-20261230181514";
+import * as api from "./api.js?v=3.3.2-20261230181514";
+import * as audio from "./audio.js?v=3.3.2-20261230181514";
+import * as voice from "./voice.js?v=3.3.2-20261230181514";
+import * as imu from "./imu.js?v=3.3.2-20261230181514";
+import * as events from "./events.js?v=3.3.2-20261230181514";
+import * as gps from "./gps.js?v=3.3.2-20261230181514";
+import * as nav from "./nav.js?v=3.3.2-20261230181514";
+import * as cams from "./camera.js?v=3.3.2-20261230181514";
+import * as vision from "./vision.js?v=3.3.2-20261230181514";
+import * as guide from "./guide.js?v=3.3.2-20261230181514";
+import * as nova from "./personality.js?v=3.3.2-20261230181514";
+import * as wake from "./wake.js?v=3.3.2-20261230181514";
+import * as weather from "./weather.js?v=3.3.2-20261230181514";
+import * as scene from "./scene.js?v=3.3.2-20261230181514";
+import * as countdown from "./countdown.js?v=3.3.2-20261230181514";
+import * as mapalerts from "./mapalerts.js?v=3.3.2-20261230181514";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -186,9 +186,9 @@ function navParts(text, meters) {
   if (meters != null) {
     const d = NAV_DIST.reduce((a, b) => Math.abs(b - meters) < Math.abs(a - meters) ? b : a);
     parts.push("In " + (d >= 1000 ? (d / 1000) + (d === 1000 ? " kilometre," : " kilometres,") : d + " metres,"));
-    parts.push(lower(turn) + (road && api.usage().voice < api.LIMITS.voice - 40 ? "" : "."));
-  } else parts.push(turn + (road && api.usage().voice < api.LIMITS.voice - 40 ? "" : "."));
-  if (road && api.usage().voice < api.LIMITS.voice - 40) parts.push(road + ".");
+    parts.push(lower(turn) + (road && api.usage().voice < api.voiceLimit() - 40 ? "" : "."));
+  } else parts.push(turn + (road && api.usage().voice < api.voiceLimit() - 40 ? "" : "."));
+  if (road && api.usage().voice < api.voiceLimit() - 40) parts.push(road + ".");
   return parts;
 }
 // the clips every trip needs, fetched once (slowly, outside the driving reserve)
@@ -365,7 +365,7 @@ async function handleCommand(text) {
     if (r.nav) { caption("Finding " + r.nav + "…"); const p = await findPlace(r.nav, true); if (!p) say("Hmm, I couldn't find " + r.nav + ".", { prio: 1, cat: "chat", emotion: "warm" }); return; }
     say(r.text, { prio: 1, cat: "chat", emotion: r.emotion });
   }
-  catch (e) { caption("I couldn't think just now: " + e.message); }
+  catch (e) { caption(api.explainGroq(e) || "I couldn't think just now: " + e.message); }
 }
 $("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.dropCut(); audio.fadeStop(450); return; } if (wake.supported) wake.begin({ tap: true }); };
 
@@ -506,7 +506,7 @@ vision.onVision(async e => {
 const ths = () => events.thresholds();
 function openSettings() {
   $("sBackend").value = store.get("drive-backend", ""); $("sToken").value = store.get("drive-token", "");
-  $("sGroq").value = store.get("groq-key", ""); $("sTomTom").value = store.get("tomtom-key", "");
+  $("sGroq").value = store.get("groq-key", ""); $("sTomTom").value = store.get("tomtom-key", ""); $("sPlan").value = store.get("groq-plan", "free");
   [["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => { const i = $(id); i.value = ths()[k].enter; i.nextElementSibling.textContent = (+i.value).toFixed(2) + " g"; });
   $("sName").value = store.get("name", "Ishan"); $("sNameSay").value = store.get("name-say", ""); paintListen(); paintCam(); paintPhone();
   paintVoice(); checkServices(); diag(); $("sheet").hidden = false;
@@ -611,7 +611,7 @@ async function paintUsage() {
   const u = api.usage(), L = api.LIMITS, n = await voice.storedCount();
   const bar = (name, used, max, note) => `<div><b>${name}</b><span>${used} of ${max}${note ? " · " + note : ""}</span><i style="--p:${Math.min(100, Math.round(used / max * 100))}%"></i></div>`;
   $("usageInfo").innerHTML = "<small>Used today on this phone</small>"
-    + bar("NOVA's voice (new clips)", u.voice, L.voice, `${n} clips saved on the phone play free; the last 25 are kept for warnings and directions`)
+    + bar("NOVA's voice (new clips)", u.voice, Math.min(api.voiceLimit(), 99999), `${n} clips saved on the phone play free; the last 25 are kept for warnings and directions`)
     + bar("NOVA's brain (answers)", u.brain, L.brain, "")
     + bar("TomTom (search, routes)", u.tomtom, L.tomtom, "")
     + bar("Traffic map tiles", u.tiles, L.tiles, "");
@@ -650,7 +650,8 @@ $("sheetClose").onclick = () => $("sheet").hidden = true;
 $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };
 $("saveSvc").onclick = () => {
   store.set("drive-backend", $("sBackend").value.trim()); store.set("drive-token", $("sToken").value.trim());
-  store.set("groq-key", $("sGroq").value.trim()); store.set("tomtom-key", api.cleanKey($("sTomTom").value));
+  store.set("groq-key", api.cleanGroq($("sGroq").value)); store.set("tomtom-key", api.cleanKey($("sTomTom").value));
+  $("sGroq").value = api.cleanGroq($("sGroq").value); store.set("groq-plan", $("sPlan").value);
   nav.refreshTraffic(); checkServices();
 };
 async function checkServices() {
@@ -665,7 +666,12 @@ async function checkServices() {
       if (t.tiles === "OK") nav.refreshTraffic();
       const x = !t.ok && api.explainTomTom(t.search !== "OK" ? t.search : t.tiles); if (x) lines.push("→ " + x);
     } else lines.push("TomTom (traffic, routes): no key saved");
-    lines.push("Groq (conversation, voice): " + (h.groq ? "ready" : "missing"));
+    if (h.groq) {
+      const g = await api.testGroq(), k = store.get("groq-key", "");
+      lines.push("Groq (NOVA's brain and voice): " + (g.ok ? "working ✓" : g.message));
+      if (k && !api.groqKeyLooksRight(k)) lines.push("→ This doesn't look like a Groq key (they start with gsk_). Check you copied the whole key.");
+      if (g.ok) voice.test().catch(() => {});
+    } else lines.push("Groq (NOVA's brain and voice): no key saved");
     if (h.mode === "backend" && !h.authorised) lines.push("Passphrase not accepted.");
     el.textContent = lines.join("\n"); el.style.whiteSpace = "pre-line";
     el.classList.add(h.tomtom && h.groq && (h.mode !== "backend" || h.authorised) ? "ok" : "bad");

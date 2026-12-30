@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [3.3.2](updates/v3.3.2.md) | 30 Dec 2026 | Groq key cleaned and tested on save with plain messages; voice limit follows the real plan |
 | [3.3.1](updates/v3.3.1.md) | 30 Dec 2026 | Map tiles load on Cloudflare (referrer fix); no false speed from location jumps |
 | [3.3.0](updates/v3.3.0.md) | 30 Dec 2026 | Security: all code and models self-hosted, strict allowed-sites policy, recorder removed, camera-on sign, privacy switch, delete my data, hosted on Cloudflare Pages too |
 | [3.2.1](updates/v3.2.1.md) | 30 Dec 2026 | Voice lasts a long drive: reusable direction clips, 25-clip reserve for warnings and directions, usage meter; road cam Auto 1080p/4K switched live and by voice |

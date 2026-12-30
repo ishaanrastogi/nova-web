@@ -1,10 +1,9 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.3.0-20261230163005";
+import { store } from "./state.js?v=3.3.0-20261230171807";
 
 const cfg = () => ({
-  // on Cloudflare Pages the backend is on the same site at /api
-  backend: (store.get("drive-backend", "") || (/\.pages\.dev$/.test(location.hostname) ? location.origin + "/api" : "")).replace(/\/+$/, ""),
+  backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
   token: store.get("drive-token", ""),
   groq: store.get("groq-key", ""),
   tomtom: cleanKey(store.get("tomtom-key", "")),

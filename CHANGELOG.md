@@ -4,7 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
-| [3.3.0](updates/v3.3.0.md) | 30 Dec 2026 | Security: all code and models self-hosted, strict allowed-sites policy, recorder removed, camera-on sign, privacy switch, delete my data, Cloudflare Pages backend ready |
+| [3.3.0](updates/v3.3.0.md) | 30 Dec 2026 | Security: all code and models self-hosted, strict allowed-sites policy, recorder removed, camera-on sign, privacy switch, delete my data, hosted on Cloudflare Pages too |
 | [3.2.1](updates/v3.2.1.md) | 30 Dec 2026 | Voice lasts a long drive: reusable direction clips, 25-clip reserve for warnings and directions, usage meter; road cam Auto 1080p/4K switched live and by voice |
 | [3.2.0](updates/v3.2.0.md) | 30 Dec 2026 | Lite2 detector + far-road zoom (people found in 70% more frames), 2-of-3 frame confirmation, 1080p/4K and lens choice, "This phone" feature page, TomTom speed limits |
 | [3.1.9](updates/v3.1.9.md) | 30 Dec 2026 | Countdown timer heads-up, people crossing further ahead, OpenStreetMap signal and crossing alerts, directions inside guided overtaking, "please move ahead" on green |

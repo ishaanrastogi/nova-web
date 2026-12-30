@@ -1,6 +1,7 @@
 // NOVA's personality and conversation engine, aware of the drive (speed, route, G-forces, what the cameras see).
-import { chat } from "./api.js?v=3.1.7-20261230143908";
-import { state, store } from "./state.js?v=3.1.7-20261230143908";
+import { chat } from "./api.js?v=3.1.8-20261230153530";
+import { state, store } from "./state.js?v=3.1.8-20261230153530";
+import * as scene from "./scene.js?v=3.1.8-20261230153530";
 
 const name = () => store.get("name", "Ishan");
 const SYSTEM = () => `You are NOVA, ${name()}'s personal AI co-driver, riding in the passenger seat of their car. Call them ${name()}.
@@ -9,7 +10,7 @@ Rules:
 - Reply in 1-2 short spoken sentences (under 40 words). No lists, no emojis, no markdown.
 - Start your reply with ONE delivery tag from: [excited] [cheerful] [playful] [warm] [surprised] [laugh] [calm].
 - Safety first: never encourage speeding, racing, phone use or risky driving. If they ask, steer them back playfully.
-- Use the live drive data when relevant. Don't invent facts you weren't given.
+- Use the live drive data when relevant. Don't invent facts you weren't given. You see the road only through the Road camera line: never describe anything it doesn't list, and if it's off, say you can't see.
 - If they want to go, drive, navigate or get directions somewhere, reply with ONLY one line: NAV: <the place's proper name as written on a map, plus the area or city if you know it>. No tag, nothing else. Speech recognition often mishears place names (for example "Katub Manar" or "Kutub Minar" means Qutub Minar), so write the real name.`;
 
 const history = [];
@@ -21,7 +22,7 @@ export function context() {
   if (r) bits.push(`Navigating to ${r.name}: ${r.remainingKm.toFixed(1)} km left, arriving about ${r.arrive.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${r.delayMins ? `, ${r.delayMins} min traffic delay` : ""}. Next: ${r.steps[r.nextIdx] ? r.steps[r.nextIdx].text : "continue"}.`);
   if (state.imu.ok) bits.push(`G-force now: ${state.imu.long.toFixed(2)} g long, ${state.imu.lat.toFixed(2)} g lateral.`);
   if (f && f.present) bits.push(`Front camera: the driver looks ${f.expr}.`);
-  if (v && v.counts) { const c = Object.entries(v.counts).map(([k, n]) => `${n} ${k}`).join(", "); if (c) bits.push(`Road camera sees: ${c}.`); }
+  bits.push(scene.contextLine());
   bits.push(`Local time ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
   return bits.join(" ");
 }

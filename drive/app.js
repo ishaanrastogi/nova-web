@@ -1,18 +1,19 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.7-20261230143908";
-import * as api from "./api.js?v=3.1.7-20261230143908";
-import * as audio from "./audio.js?v=3.1.7-20261230143908";
-import * as voice from "./voice.js?v=3.1.7-20261230143908";
-import * as imu from "./imu.js?v=3.1.7-20261230143908";
-import * as events from "./events.js?v=3.1.7-20261230143908";
-import * as gps from "./gps.js?v=3.1.7-20261230143908";
-import * as nav from "./nav.js?v=3.1.7-20261230143908";
-import * as cams from "./camera.js?v=3.1.7-20261230143908";
-import * as vision from "./vision.js?v=3.1.7-20261230143908";
-import * as guide from "./guide.js?v=3.1.7-20261230143908";
-import * as nova from "./personality.js?v=3.1.7-20261230143908";
-import * as wake from "./wake.js?v=3.1.7-20261230143908";
-import * as weather from "./weather.js?v=3.1.7-20261230143908";
+import { state, set, subscribe, store } from "./state.js?v=3.1.8-20261230153530";
+import * as api from "./api.js?v=3.1.8-20261230153530";
+import * as audio from "./audio.js?v=3.1.8-20261230153530";
+import * as voice from "./voice.js?v=3.1.8-20261230153530";
+import * as imu from "./imu.js?v=3.1.8-20261230153530";
+import * as events from "./events.js?v=3.1.8-20261230153530";
+import * as gps from "./gps.js?v=3.1.8-20261230153530";
+import * as nav from "./nav.js?v=3.1.8-20261230153530";
+import * as cams from "./camera.js?v=3.1.8-20261230153530";
+import * as vision from "./vision.js?v=3.1.8-20261230153530";
+import * as guide from "./guide.js?v=3.1.8-20261230153530";
+import * as nova from "./personality.js?v=3.1.8-20261230153530";
+import * as wake from "./wake.js?v=3.1.8-20261230153530";
+import * as weather from "./weather.js?v=3.1.8-20261230153530";
+import * as scene from "./scene.js?v=3.1.8-20261230153530";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -288,7 +289,11 @@ function onWake() { caption("Listening…"); }
 async function onCommand(text) { try { await handleCommand(text); } finally { wake.resumeCut(); } }
 wake.onResumeCut(c => say((c.cat === "chat" ? "Anyway, as I was saying, " : "") + c.text, { prio: c.cat === "nav" ? 3 : 1, cat: c.cat, emotion: "warm" }));
 function setListen(m, line) { wake.setMode(m); paintListen(); audio.dropCut(); say(line, { prio: 2, cat: "status", emotion: "warm" }); }
+let laneInfo = null;                    // last lane reading from the lane guide (only while it's open)
+guide.onGuide(e => { if (e.type === "frame") laneInfo = e.lanes; });
+const SEE = /\b(what (do|can) you see|what are you seeing|what'?s (ahead|in front|on the road|out there)|what is (ahead|in front|on the road)|anything (ahead|in front)|describe (the road|what you see)|look ahead|how'?s the road( ahead)?|tell me what you see)\b/i;
 async function handleCommand(text) {
+  if (SEE.test(text)) { say(scene.describe({ lanes: guide.active() ? laneInfo : null }), { prio: 1, cat: "chat", emotion: "calm" }); return; }
   caption("“" + text + "”");
   if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
     setListen("off", "Okay, I've stopped listening. I'll still guide you. Tap my bubble when you need me."); return; }
@@ -364,11 +369,13 @@ function drawBoxes(sec, res) {
 }
 const HAZARD_LINES = {
   pedestrian: ["Careful, there's someone on the road ahead!", "urgent"], animal: ["Watch out, animal on the road!", "urgent"],
-  closing: ["Easy, we're closing in on the car ahead!", "urgent"], "stop sign": ["Stop sign coming up.", "calm"],
+  closing: ["Easy, we're closing in on the car ahead!", "urgent"], "stop sign": ["Careful, there's a stop sign ahead.", "calm"],
 };
 // While stopped: what NOVA sees, worded as information (never "go")
-const SEEN_LINES = { green: ["The light's turned green.", "cheerful"], "lead-moved": ["The car ahead is moving.", "calm"] };
-export const ALERT_LINES = [...Object.values(HAZARD_LINES), ...Object.values(SEEN_LINES), ["Drive mode selected.", "cheerful"],
+const SEEN_LINES = { green: ["The light's turned green. Check it's clear.", "cheerful"], "lead-moved": ["The car ahead is moving.", "calm"],
+  turning: ["Amber light, it's about to turn green. Get ready.", "calm"] };
+const STILL_GREEN = ["The light's still green. Check it's clear, then move off when you're ready.", "calm"];
+export const ALERT_LINES = [...Object.values(HAZARD_LINES), ...Object.values(SEEN_LINES), STILL_GREEN, ["Drive mode selected.", "cheerful"],
   ["Solid line here. No overtaking.", "urgent"], ["Vehicle coming in the passing lane. Wait.", "urgent"], ["There's a vehicle in the passing lane.", "calm"],
   ["Drop back a little first, we're too close to pass.", "urgent"], ["I can't see the lane markings, so I can't check this one.", "calm"],
   ["We're in a bend. Wait for a straight.", "calm"], ["Our turn is coming up.", "calm"], ["We're already over a hundred. Let's not.", "calm"],
@@ -405,6 +412,11 @@ function loop() {
 vision.onVision(async e => {
   if (SEEN_LINES[e.type] && Date.now() - (hazardLast[e.type] || 0) > 8000) {
     hazardLast[e.type] = Date.now(); const [t, em] = SEEN_LINES[e.type]; say(t, { prio: 3, cat: "hazard", emotion: em });
+    // green and we still haven't moved 6 s later: one gentle reminder (information, never an order to go)
+    if (e.type === "green") setTimeout(() => {
+      const r = state.vision.rear;
+      if (cams.isOpen("rear") && state.gps.ok && state.gps.speed * 3.6 < 4 && r && r.light === "green") say(STILL_GREEN[0], { prio: 3, cat: "hazard", emotion: STILL_GREEN[1] });
+    }, 6000);
   }
   if (e.type === "drowsy" && Date.now() - (hazardLast.drowsy || 0) > 30000) {
     hazardLast.drowsy = Date.now(); say("Hey! Eyes open for me. Do you want to pull over for a break?", { prio: 4, cat: "hazard", emotion: "urgent" }); flash();
@@ -412,7 +424,7 @@ vision.onVision(async e => {
   // occasional natural remark about his expression (rare, and never while guidance or events are speaking)
   if (e.type === "expression" && ["smiling", "yawning", "surprised"].includes(e.expr) && Date.now() - lastRemark > 90000 && !audio.busy() && api.hasGroq()) {
     lastRemark = Date.now();
-    try { const r = await nova.remark(`he is ${e.expr}`); say(r.text, { prio: 0, cat: "remark", emotion: r.emotion }); } catch (_) {}
+    try { const r = await nova.remark(`they are ${e.expr}`); say(r.text, { prio: 0, cat: "remark", emotion: r.emotion }); } catch (_) {}
   }
 });
 

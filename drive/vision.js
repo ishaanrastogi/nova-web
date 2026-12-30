@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.1.7-20261230143908";
+import { set } from "./state.js?v=3.1.8-20261230153530";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -61,7 +61,7 @@ function lightColour(video, box) {
 
 // ── Rear analysis ──
 const VEH = new Set(["car", "truck", "bus", "motorcycle", "bicycle"]), ANIMAL = new Set(["dog", "cat", "horse", "cow", "sheep"]);
-let prevLead = null, lightHist = [], stoppedLead = null;
+let prevLead = null, lightHist = [], stoppedLead = null, turnedAt = -1e9;
 // speedKmh comes from GPS (null when there's no fix)
 export function analyseRear(video, now, speedKmh) {
   if (!detector || video.readyState < 2) return null;
@@ -108,6 +108,10 @@ export function analyseRear(video, now, speedKmh) {
     const recent = lightHist.slice(-4).map(h => h.col), before = lightHist.slice(0, -4).map(h => h.col);
     if (recent.filter(c => c === "green").length >= 3 && before.filter(c => c === "red" || c === "amber").length >= 2 && stopped) {
       events.push({ kind: "green" }); lightHist = [];
+    }
+    // Many Indian signals go red → amber → green: amber right after a long red, while we're stopped, means green is close
+    else if (stopped && recent.slice(-2).every(c => c === "amber") && before.filter(c => c === "red").length >= 3 && now - turnedAt > 20000) {
+      events.push({ kind: "turning" }); turnedAt = now;
     }
   }
   if (stopped && lead && lead.area > 0.03) {

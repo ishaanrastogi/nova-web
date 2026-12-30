@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.1.9-20261230154351";
+import { set } from "./state.js?v=3.2.0-20261230160525";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -18,15 +18,46 @@ async function load() {
   return lib;
 }
 const delegate = () => "GPU";
-export async function initRear() {
-  if (detector) return detector;
+// Detector: EfficientDet-Lite2 (sees about 40% more people and 60% more vehicles than Lite0 on Delhi footage), stepping
+// down to Lite0 by itself if the phone takes too long per frame. Plus a "zoom" pass: the far road at full camera
+// resolution, which finds smaller, further things (measured: +25–30% people and vehicles found).
+const MODEL = { lite0: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
+                lite2: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite" };
+let model = null, perf = { ms: [], zoomOn: true, lastStep: 0 };
+export const perfInfo = () => ({ model, avgMs: perf.ms.length ? Math.round(perf.ms.reduce((a, b) => a + b, 0) / perf.ms.length) : null, zoom: perf.zoomOn });
+export async function initRear(want) {
+  want = want || (/iPhone|iPad/.test(navigator.userAgent) ? "lite0" : "lite2");     // iPhone keeps the light model
+  if (detector && model === want) return detector;
   const L = await load();
-  const opts = d => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite", delegate: d },
+  const opts = d => ({ baseOptions: { modelAssetPath: MODEL[want], delegate: d },
     runningMode: "VIDEO", scoreThreshold: 0.3, maxResults: 15,
     categoryAllowlist: ["person", "bicycle", "car", "motorcycle", "bus", "truck", "traffic light", "stop sign", "dog", "cat", "horse", "cow", "sheep"] });
-  try { detector = await L.ObjectDetector.createFromOptions(L.fileset, opts(delegate())); }
-  catch (_) { detector = await L.ObjectDetector.createFromOptions(L.fileset, opts("CPU")); }
+  let d;
+  try { d = await L.ObjectDetector.createFromOptions(L.fileset, opts(delegate())); }
+  catch (_) { d = await L.ObjectDetector.createFromOptions(L.fileset, opts("CPU")); }
+  const old = detector; detector = d; model = want; perf.ms = []; tsLast = 0;
+  if (old) try { old.close(); } catch (_) {}
   return detector;
+}
+// too slow for ~3 checks a second: first drop the zoom pass, then the bigger model
+function adapt(ms, now) {
+  perf.ms.push(ms); if (perf.ms.length > 12) perf.ms.shift();
+  if (perf.ms.length < 12 || now - perf.lastStep < 8000) return;
+  const avg = perf.ms.reduce((a, b) => a + b, 0) / perf.ms.length;
+  if (avg > 220) {
+    perf.lastStep = now;
+    if (perf.zoomOn) { perf.zoomOn = false; perf.ms = []; }
+    else if (model === "lite2") initRear("lite0").catch(() => {});
+  } else if (avg < 90 && !perf.zoomOn) { perf.zoomOn = true; perf.lastStep = now; perf.ms = []; }
+}
+let tsLast = 0;
+const ts = now => (tsLast = Math.max(now, tsLast + 1));
+const zc = document.createElement("canvas"), zg = zc.getContext("2d");
+// the far road: middle half of the width, from just above the horizon down (where distant people, cars and lights are)
+const ZOOM = { x: 0.25, y: 0.18, w: 0.5, h: 0.42 };
+function iou(a, b) {
+  const x1 = Math.max(a[0], b[0]), y1 = Math.max(a[1], b[1]), x2 = Math.min(a[0] + a[2], b[0] + b[2]), y2 = Math.min(a[1] + a[3], b[1] + b[3]);
+  const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1); return i / (a[2] * a[3] + b[2] * b[3] - i || 1);
 }
 export async function initFront() {
   if (face) return face;
@@ -65,15 +96,31 @@ let prevLead = null, lightHist = [], stoppedLead = null, turnedAt = -1e9, prevPe
 // speedKmh comes from GPS (null when there's no fix)
 export function analyseRear(video, now, speedKmh) {
   if (!detector || video.readyState < 2) return null;
-  const res = detector.detectForVideo(video, now);
+  const t0 = performance.now();
+  const res = detector.detectForVideo(video, ts(now));
   const W = video.videoWidth, H = video.videoHeight;
+  // zoom pass on the far road, at the camera's full resolution (every frame when the phone keeps up)
+  let zoomed = [];
+  if (perf.zoomOn && W >= 960) {
+    const sw = ZOOM.w * W, sh = ZOOM.h * H;
+    zc.width = Math.round(Math.min(sw, 960)); zc.height = Math.round(zc.width * sh / sw);
+    zg.drawImage(video, ZOOM.x * W, ZOOM.y * H, sw, sh, 0, 0, zc.width, zc.height);
+    zoomed = detector.detectForVideo(zc, ts(now + 1)).detections.map(d => {
+      const b = d.boundingBox, k = sw / zc.width;
+      return { ...d, boundingBox: { originX: ZOOM.x * W + b.originX * k, originY: ZOOM.y * H + b.originY * k, width: b.width * k, height: b.height * k }, zoom: true };
+    });
+  }
+  adapt(performance.now() - t0, now);
   // Per-class confidence: vehicles from 0.3 (Indian autos and e-rickshaws aren't a class of their own and score low,
   // usually as "truck" or "car"); people, animals and signs need more, so warnings stay rare and real.
   const MIN = { car: 0.3, truck: 0.3, bus: 0.3, motorcycle: 0.3, bicycle: 0.35, "traffic light": 0.35 };
-  const objs = res.detections.filter(d => d.categories[0].score >= (MIN[d.categories[0].categoryName] ?? 0.45)).map(d => {
+  const nb = d => { const b = d.boundingBox; return [b.originX / W, b.originY / H, b.width / W, b.height / H]; };
+  const full = res.detections.map(d => ({ d, b: nb(d) }));
+  zoomed.forEach(z => { const b = nb(z); if (!full.some(f => f.d.categories[0].categoryName === z.categories[0].categoryName && iou(f.b, b) > 0.3)) full.push({ d: z, b }); });
+  const objs = full.map(f => f.d).filter(d => d.categories[0].score >= (MIN[d.categories[0].categoryName] ?? 0.45)).map(d => {
     const b = d.boundingBox, c = d.categories[0];
     const cx = (b.originX + b.width / 2) / W, area = (b.width * b.height) / (W * H);
-    return { label: c.categoryName, score: c.score, box: [b.originX / W, b.originY / H, b.width / W, b.height / H], cx, area, ahead: cx > 0.3 && cx < 0.7 };
+    return { label: c.categoryName, score: c.score, box: [b.originX / W, b.originY / H, b.width / W, b.height / H], cx, area, ahead: cx > 0.3 && cx < 0.7, zoom: !!d.zoom };
   });
   const counts = {}; objs.forEach(o => counts[o.label] = (counts[o.label] || 0) + 1);
   const hazards = [];

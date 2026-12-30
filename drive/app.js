@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.9-20261230154351";
-import * as api from "./api.js?v=3.1.9-20261230154351";
-import * as audio from "./audio.js?v=3.1.9-20261230154351";
-import * as voice from "./voice.js?v=3.1.9-20261230154351";
-import * as imu from "./imu.js?v=3.1.9-20261230154351";
-import * as events from "./events.js?v=3.1.9-20261230154351";
-import * as gps from "./gps.js?v=3.1.9-20261230154351";
-import * as nav from "./nav.js?v=3.1.9-20261230154351";
-import * as cams from "./camera.js?v=3.1.9-20261230154351";
-import * as vision from "./vision.js?v=3.1.9-20261230154351";
-import * as guide from "./guide.js?v=3.1.9-20261230154351";
-import * as nova from "./personality.js?v=3.1.9-20261230154351";
-import * as wake from "./wake.js?v=3.1.9-20261230154351";
-import * as weather from "./weather.js?v=3.1.9-20261230154351";
-import * as scene from "./scene.js?v=3.1.9-20261230154351";
-import * as countdown from "./countdown.js?v=3.1.9-20261230154351";
-import * as mapalerts from "./mapalerts.js?v=3.1.9-20261230154351";
+import { state, set, subscribe, store } from "./state.js?v=3.2.0-20261230160525";
+import * as api from "./api.js?v=3.2.0-20261230160525";
+import * as audio from "./audio.js?v=3.2.0-20261230160525";
+import * as voice from "./voice.js?v=3.2.0-20261230160525";
+import * as imu from "./imu.js?v=3.2.0-20261230160525";
+import * as events from "./events.js?v=3.2.0-20261230160525";
+import * as gps from "./gps.js?v=3.2.0-20261230160525";
+import * as nav from "./nav.js?v=3.2.0-20261230160525";
+import * as cams from "./camera.js?v=3.2.0-20261230160525";
+import * as vision from "./vision.js?v=3.2.0-20261230160525";
+import * as guide from "./guide.js?v=3.2.0-20261230160525";
+import * as nova from "./personality.js?v=3.2.0-20261230160525";
+import * as wake from "./wake.js?v=3.2.0-20261230160525";
+import * as weather from "./weather.js?v=3.2.0-20261230160525";
+import * as scene from "./scene.js?v=3.2.0-20261230160525";
+import * as countdown from "./countdown.js?v=3.2.0-20261230160525";
+import * as mapalerts from "./mapalerts.js?v=3.2.0-20261230160525";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -136,6 +136,17 @@ function flash() { let f = document.querySelector(".flash"); if (!f) { f = docum
 
 // ── Navigation UI + spoken guidance ──
 const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m";
+// speed limit on the route: a sign next to the speed, and one spoken reminder if we stay well over it
+let overSince = 0, limitSaid = 0;
+function paintLimit() {
+  const r = state.route, L = r && !r.previewing ? r.limit : null, el = $("limit");
+  el.hidden = !L; if (!L) { overSince = 0; return; }
+  el.textContent = L; const kmh = state.gps.speed * 3.6;
+  el.classList.toggle("over", kmh > L + 5);
+  if (kmh > L + 8) { overSince = overSince || Date.now(); if (Date.now() - overSince > 5000 && Date.now() - limitSaid > 90000) { limitSaid = Date.now(); say(`Speed limit here is ${L}.`, { prio: 3, cat: "hazard", emotion: "calm" }); } }
+  else overSince = 0;
+}
+setInterval(paintLimit, 1000);
 function paintRoute() {
   const r = state.route; $("guide").hidden = !r; if (!r) { $("gNav").hidden = true; return; }
   const s = r.steps[r.nextIdx];
@@ -403,6 +414,7 @@ export const ALERT_LINES = [...Object.values(HAZARD_LINES), ...Object.values(SEE
   ["Nothing flagged from the camera. Mirrors and blind spot are on you.", "calm"], ["My road recognition isn't running yet.", "calm"]];
 const hazardLast = {};
 let lastRear = 0, lastFront = 0, lastRemark = 0, countdownSaid = false;
+const hazHist = [];
 function loop() {
   // battery: tick fast only while a camera is open; otherwise just idle-check twice a second
   setTimeout(loop, cams.isOpen("rear") || cams.isOpen("front") ? 100 : 500);
@@ -423,7 +435,10 @@ function loop() {
           countdownSaid = true; say(`Green in about ${c.secs} seconds. Get ready.`, { prio: 3, cat: "hazard", emotion: "calm" });
         }
       } else if (res.light === "green" || kmh > 8) { countdown.reset(); countdownSaid = false; state.countdown = null; }
+      // like a car's perception stack: only warn about something seen in 2 of the last 3 frames (~1 s), not a one-frame flicker
+      hazHist.push(new Set(res.hazards.map(h => h.kind))); if (hazHist.length > 3) hazHist.shift();
       res.hazards.forEach(h => {
+        if (hazHist.filter(s => s.has(h.kind)).length < 2) return;
         if (h.kind === "crossing" && res.hazards.some(x => x.kind === "pedestrian")) return;   // the closer warning says it
         const L = HAZARD_LINES[h.kind]; if (!L || Date.now() - (hazardLast[h.kind] || 0) < 20000) return;
         if (h.kind !== "stop sign" && kmh < 10 && state.gps.ok) return;   // only warn while moving
@@ -470,7 +485,7 @@ function openSettings() {
   $("sBackend").value = store.get("drive-backend", ""); $("sToken").value = store.get("drive-token", "");
   $("sGroq").value = store.get("groq-key", ""); $("sTomTom").value = store.get("tomtom-key", "");
   [["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => { const i = $(id); i.value = ths()[k].enter; i.nextElementSibling.textContent = (+i.value).toFixed(2) + " g"; });
-  $("sName").value = store.get("name", "Ishan"); $("sNameSay").value = store.get("name-say", ""); paintListen();
+  $("sName").value = store.get("name", "Ishan"); $("sNameSay").value = store.get("name-say", ""); paintListen(); paintCam(); paintPhone();
   paintVoice(); checkServices(); diag(); $("sheet").hidden = false;
 }
 // ── You + listening ──
@@ -488,6 +503,66 @@ function paintListen() {
     : wake.IOS ? "Say “hello NOVA”, “hi NOVA” or “yo NOVA”. On iPhone she can't hear you while she's talking: tap her bubble to stop her."
     : "Say “hello NOVA”, “hi NOVA” or “yo NOVA”, even while she's talking: she goes quiet and listens.";
 }
+// ── Road camera quality, lens and camera check ──
+function paintCam() {
+  const r = store.get("rear-res", "1080");
+  document.querySelectorAll("#resSeg button").forEach(b => b.classList.toggle("on", b.dataset.r === r));
+  const sel = $("lensSel"), lens = store.get("rear-lens", ""), saved = store.get("rear-lenses", []);
+  sel.innerHTML = '<option value="">Phone\'s default back camera</option>' + saved.map(c => `<option value="${c.id}">${c.label.replace(/[<>&"]/g, "")}</option>`).join("");
+  sel.value = saved.some(c => c.id === lens) ? lens : "";
+}
+document.querySelectorAll("#resSeg button").forEach(b => b.onclick = () => { store.set("rear-res", b.dataset.r); paintCam(); });
+$("lensSel").onchange = e => store.set("rear-lens", e.target.value);
+// ── "This phone": what HyperDrive can do here, tested live (not a list per model) ──
+let camList = store.get("cam-check", null);
+async function phoneName() {
+  try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) { const h = await navigator.userAgentData.getHighEntropyValues(["model", "platform", "platformVersion"]); if (h.model) return `${h.model} · ${h.platform} ${h.platformVersion.split(".")[0]}`; } } catch (_) {}
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? "iPhone · iOS " + ((ua.match(/OS (\d+)/) || [])[1] || "") : /Android/.test(ua) ? "Android phone · Android " + ((ua.match(/Android (\d+)/) || [])[1] || "") : "This device";
+}
+function features() {
+  const F = [], add = (name, lvl, why) => F.push({ name, lvl, why });
+  const p = vision.perfInfo(), rear = camList ? camList.filter(c => !c.error) : null, best = rear && rear.length ? rear.reduce((a, c) => (c.maxW * c.maxH > a.maxW * a.maxH ? c : a)) : null;
+  add("Map, speed and navigation", "geolocation" in navigator ? (state.gps.ok ? "yes" : "part") : "no", state.gps.ok ? "GPS fix" : state.gps.error || "waiting for GPS");
+  add("Live traffic, arrival, weather", api.hasTomTom && !api.hasTomTom() ? "no" : "yes", api.hasTomTom && !api.hasTomTom() ? "TomTom key missing" : "TomTom + Open-Meteo");
+  add("NOVA's brain and Autumn voice", api.hasGroq() ? "yes" : "no", api.hasGroq() ? "Groq key set" : "Groq key missing (Settings → Keys)");
+  add("Wake word and listening mode", wake.supported ? "yes" : "no", wake.supported ? "speech recognition available" : "this browser has no speech recognition");
+  add("Talk over NOVA (she fades, then resumes)", !wake.supported ? "no" : wake.IOS ? "no" : "yes", wake.IOS ? "Safari can't listen while she speaks; tap her bubble" : "listens while speaking");
+  add("Driving reactions (G-force)", state.imu.ok ? "yes" : "DeviceMotionEvent" in window ? "part" : "no", state.imu.ok ? "motion sensors on" : state.imu.error || "allow motion sensors");
+  add("Screen stays on", "wakeLock" in navigator ? "yes" : "no", "wakeLock" in navigator ? "" : "not supported");
+  add("Landscape lock", screen.orientation && screen.orientation.lock ? (wake.IOS ? "no" : "yes") : "no", wake.IOS ? "iPhone: rotate by hand" : "");
+  add("Haptics", "vibrate" in navigator ? "yes" : "no", "vibrate" in navigator ? "" : "iPhone browsers don't allow vibration");
+  add("Road camera", rear == null ? "part" : rear.length ? "yes" : "no", rear == null ? "run the camera check" : rear.length ? `${rear.length} back camera${rear.length > 1 ? "s" : ""} offered` : "no back camera offered");
+  if (rear) {
+    add("4K road camera", best && best.maxW >= 3840 ? "yes" : "no", best ? `best ${best.maxW}×${best.maxH}` : "");
+    add("Choose a lens (wide / 3x)", rear.length > 1 ? "yes" : "no", rear.length > 1 ? rear.map(c => c.label).join(", ") : "browser offers one back camera");
+  }
+  add("Road detection (people, vehicles, lights)", p.model ? (p.model === "lite2" && p.zoom ? "yes" : "part") : "part",
+    p.model ? `${p.model === "lite2" ? "full" : "light"} model, ${p.avgMs ?? "?"} ms a check, zoom pass ${p.zoom ? "on" : "off"}` : "open the road cam to measure");
+  add("Countdown timers, crossings, map alerts", "yes", "with the road cam on; map alerts need only GPS");
+  add("Front and road camera together", state.cams.concurrent === "yes" ? "yes" : state.cams.concurrent === "no" ? "no" : "part", state.cams.concurrent ? "" : "not tried yet");
+  return F;
+}
+async function paintPhone() {
+  $("phoneName").textContent = await phoneName();
+  const mark = { yes: "✓", part: "◐", no: "✕" };
+  $("featList").innerHTML = features().map(f => `<li class="${f.lvl}"><i>${mark[f.lvl]}</i><b>${f.name}</b>${f.why ? `<small>${f.why.replace(/[<>&]/g, "")}</small>` : ""}</li>`).join("");
+}
+$("camCheck").onclick = async () => {
+  const info = $("camInfo"); info.textContent = "Checking each camera…";
+  const wasOpen = cams.isOpen("rear"); if (wasOpen) $("camRear").querySelector("[data-act=close]").click();
+  try {
+    camList = await cams.backCameras(); store.set("cam-check", camList);
+    store.set("rear-lenses", camList.filter(c => !c.error).map(c => ({ id: c.id, label: c.label })));
+    info.textContent = camList.length ? camList.map(c => c.error ? `${c.label}: couldn't open (${c.error})` :
+      `${c.label}: up to ${c.maxW}×${c.maxH}` + (c.fps ? ` at ${c.fps} fps` : "") + (c.zoom ? `, zoom ${c.zoom[0]}–${c.zoom[1]}×` : "")).join(" · ") : "No back cameras offered by this browser.";
+    paintCam(); paintPhone();
+  } catch (e) { info.textContent = "Camera check failed: " + e.message; }
+};
+$("shareFeats").onclick = async () => {
+  const text = "NOVA HyperDrive " + (window.HD_VERSION || "") + " on " + (await phoneName()) + "\n" + features().map(f => `${{ yes: "✓", part: "◐", no: "✕" }[f.lvl]} ${f.name}${f.why ? " (" + f.why + ")" : ""}`).join("\n") + "\n" + $("camInfo").textContent;
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); caption("Copied. Paste it to Claude."); } } catch (_) {}
+};
 document.querySelectorAll("#listenSeg button").forEach(b => b.onclick = () => { wake.setMode(b.dataset.m); paintListen(); });
 document.querySelectorAll("#namePicks button").forEach(b => b.onclick = () => { $("sName").value = b.textContent; $("sNameSay").value = ""; saveName(); });
 function saveName() {

@@ -1,6 +1,6 @@
 // "What do you see, NOVA?": a plain description of the road ahead, built only from what the road camera's detector
 // actually found (no guessing). NOVA's brain (GPT-OSS 20B) reads text, not pictures, so this is what she "sees".
-import { state } from "./state.js?v=3.1.9-20261230154351";
+import { state } from "./state.js?v=3.2.0-20261230160525";
 
 const NAMES = { car: ["car", "cars"], truck: ["truck or auto", "trucks or autos"], bus: ["bus", "buses"], motorcycle: ["bike", "bikes"],
                 bicycle: ["cycle", "cycles"], person: ["person", "people"], dog: ["dog", "dogs"], cow: ["cow", "cows"], horse: ["horse", "horses"],

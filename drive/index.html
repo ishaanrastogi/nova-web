@@ -11,7 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.1.9-20261230154351">
+<link rel="stylesheet" href="./drive.css?v=3.2.0-20261230160525">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -69,7 +69,7 @@
   </section>
 
   <div class="glass cluster">
-    <div class="speed"><b id="spd">0</b><small>km/h</small></div>
+    <div class="speed"><b id="spd">0</b><small>km/h</small><span class="limit" id="limit" hidden></span></div>
     <div class="gmeter">
       <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="r1"/><circle cx="50" cy="50" r="31" class="r2"/><circle cx="50" cy="50" r="15.5" class="r3"/><path d="M50 4v92M4 50h92" class="ax"/><circle id="gdot" cx="50" cy="50" r="6" class="dot"/></svg>
       <div class="gv"><b id="gval">0.00</b><small>g</small></div>
@@ -121,6 +121,12 @@
       <label>TomTom key <input id="sTomTom" type="password" placeholder="TomTom API key"></label>
       <button class="sbtn" id="saveSvc">Save &amp; check</button>
     </section>
+    <section><h4>This phone</h4>
+      <div class="status" id="phoneName">Checking…</div>
+      <ul class="feats" id="featList"></ul>
+      <div class="row2"><button class="sbtn" id="camCheck">Check cameras and speed</button><button class="sbtn ghost" id="shareFeats">Share result</button></div>
+      <p class="hint" id="camInfo">Each feature is tested on this phone, not looked up. The camera check opens each back camera for a moment.</p>
+    </section>
     <section><h4>You</h4>
       <label>What should NOVA call you? <input id="sName" maxlength="30" placeholder="Your name" autocomplete="off"></label>
       <div class="picks" id="namePicks"><button type="button">Ishan</button><button type="button">Henry</button></div>
@@ -131,6 +137,11 @@
     <section><h4>Listening</h4>
       <div class="seg" id="listenSeg"><button type="button" data-m="listen">Listening mode</button><button type="button" data-m="wake">Normal (wake word)</button><button type="button" data-m="off">Off (guide only)</button></div>
       <p class="hint" id="listenNote"></p>
+    </section>
+    <section><h4>Road camera</h4>
+      <div class="seg" id="resSeg"><button type="button" data-r="1080">1080p</button><button type="button" data-r="4k">4K (sharper, warmer phone)</button></div>
+      <label>Lens <select id="lensSel"><option value="">Phone's default back camera</option></select></label>
+      <p class="hint">Run "Check cameras and speed" above to list the lenses. Changes apply next time the road cam opens.</p>
     </section>
     <section><h4>NOVA's voice</h4><div class="status" id="voiceStatus">Not tested</div><button class="sbtn" id="testVoice">Test voice</button></section>
     <section><h4>Driving reactions (G-force thresholds)</h4>
@@ -143,7 +154,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.1.9 (20261230154351)";</script>
-<script type="module" src="./app.js?v=3.1.9-20261230154351"></script>
+<script>window.HD_VERSION = "3.2.0 (20261230160525)";</script>
+<script type="module" src="./app.js?v=3.2.0-20261230160525"></script>
 </body>
 </html>

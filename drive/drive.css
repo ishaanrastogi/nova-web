@@ -280,3 +280,12 @@ body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,
 .gnav small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}
 .gnav div{display:flex;gap:8px;align-items:baseline}.gnav b{font-size:22px;font-weight:800;white-space:nowrap}.gnav span{font-size:15px;font-weight:600}
 .gnav p{margin:0;font-size:13px;color:var(--tx2)}.gnav p:empty{display:none}
+
+/* v3.2.0: "This phone" feature list */
+.feats{list-style:none;margin:6px 0;padding:0;display:grid;gap:6px}
+.feats li{display:grid;grid-template-columns:20px 1fr;column-gap:8px;font-size:14px;color:var(--tx)}
+.feats li i{font-style:normal;font-weight:800;grid-row:span 2}.feats li.yes i{color:#5BD8FF}.feats li.part i{color:#ffc857}.feats li.no i{color:rgba(255,255,255,.4)}
+.feats li small{color:var(--tx2);font-size:12px}
+.row2{display:flex;gap:8px;flex-wrap:wrap}
+.speed{position:relative}.limit{position:absolute;top:-14px;right:-14px;width:34px;height:34px;border-radius:50%;background:#fff;border:4px solid #e53935;color:#111;font-weight:800;font-size:13px;display:grid;place-items:center}
+.limit.over{animation:limp 1s ease-in-out infinite}@keyframes limp{50%{transform:scale(1.12)}}

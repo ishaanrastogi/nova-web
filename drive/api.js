@@ -1,6 +1,6 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.1.9-20261230154351";
+import { store } from "./state.js?v=3.2.0-20261230160525";
 
 const cfg = () => ({
   backend: (store.get("drive-backend", "") || "").replace(/\/+$/, ""),
@@ -52,7 +52,8 @@ export async function tts(input, signal) {
 }
 
 export async function tomtom(path, params = {}) {
-  const c = cfg(), q = new URLSearchParams(params);
+  const c = cfg(), q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => (Array.isArray(v) ? v : [v]).forEach(x => q.append(k, x)));     // arrays repeat the key
   let url;
   if (c.backend) { url = c.backend + "/tomtom" + path + "?" + q; }
   else { q.set("key", c.tomtom); url = "https://api.tomtom.com" + path + "?" + q; }

@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.1.9-20261230154351";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.9-20261230154351";
-import { haversine } from "./gps.js?v=3.1.9-20261230154351";
+import { state, set, subscribe } from "./state.js?v=3.2.0-20261230160525";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.2.0-20261230160525";
+import { haversine } from "./gps.js?v=3.2.0-20261230160525";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
@@ -87,13 +87,15 @@ export async function search(q) {
 export async function routeTo(dest) {
   const g = state.gps; if (g.lat == null) throw new Error("Waiting for GPS");
   const d = await tomtom(`/routing/1/calculateRoute/${g.lat},${g.lon}:${dest.lat},${dest.lon}/json`,
-    { traffic: "true", travelMode: "car", routeType: "fastest", instructionsType: "text", language: "en-GB", computeTravelTimeFor: "all", sectionType: "traffic" });
+    { traffic: "true", travelMode: "car", routeType: "fastest", instructionsType: "text", language: "en-GB", computeTravelTimeFor: "all", sectionType: ["traffic", "speedLimit"] });
   const r = d.routes[0], s = r.summary;
   const points = r.legs.flatMap(l => l.points.map(p => [p.latitude, p.longitude]));
   const steps = (r.guidance && r.guidance.instructions || []).map(i => ({ text: i.message, at: i.routeOffsetInMeters, lat: i.point.latitude, lon: i.point.longitude }));
   const route = { name: dest.name, dest, points, km: s.lengthInMeters / 1000, mins: Math.round(s.travelTimeInSeconds / 60),
                   delayMins: Math.round((s.trafficDelayInSeconds || 0) / 60), arrive: new Date(s.arrivalTime), steps, nextIdx: 0, remainingKm: s.lengthInMeters / 1000 };
   route.jams = jams(r, points, steps, s);
+  // posted speed limits along the route (TomTom's map data; not every road has one)
+  route.limits = (r.sections || []).filter(x => x.sectionType === "SPEED_LIMIT" && x.maxSpeedLimitInKmh).map(x => ({ s: x.startPointIndex, e: x.endPointIndex, kmh: x.maxSpeedLimitInKmh }));
   route.freeMins = Math.round((s.noTrafficTravelTimeInSeconds || (s.travelTimeInSeconds - (s.trafficDelayInSeconds || 0))) / 60);
   draw(route); set("route", route); emit("route", { route });
   overview(route, !!dest.preview);
@@ -160,6 +162,7 @@ function progress(g) {
   for (let i = 0; i < r.points.length; i += 2) { const d = haversine(g, { lat: r.points[i][0], lon: r.points[i][1] }); if (d < best) { best = d; idx = i; } }
   let rem = 0; for (let i = idx; i < r.points.length - 1; i++) rem += haversine({ lat: r.points[i][0], lon: r.points[i][1] }, { lat: r.points[i + 1][0], lon: r.points[i + 1][1] });
   r.remainingKm = rem / 1000;
+  const lim = (r.limits || []).find(l => idx >= l.s && idx <= l.e); r.limit = best < 60 && lim ? lim.kmh : null;
   // distance done along the drawn line (TomTom's step offsets use the same line), not total minus a differently-measured length
   if (r.polyLen == null) { let L = 0; for (let i = 0; i < r.points.length - 1; i++) L += haversine({ lat: r.points[i][0], lon: r.points[i][1] }, { lat: r.points[i + 1][0], lon: r.points[i + 1][1] }); r.polyLen = L; }
   const done = Math.max(0, Math.min(r.km * 1000, (r.polyLen - rem) * (r.km * 1000 / Math.max(1, r.polyLen))));

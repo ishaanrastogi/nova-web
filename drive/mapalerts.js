@@ -1,8 +1,8 @@
 // Map heads-ups: traffic signals, pedestrian crossings and stop signs mapped in OpenStreetMap, said a few seconds
 // before we reach them. Works without the camera; the camera then confirms people or the light colour.
 // Coverage is volunteer-mapped: in central Gurgaon about 80 signals and 290 crossings (Dec 2026), so some are missing.
-import { state } from "./state.js?v=3.1.9-20261230154351";
-import { haversine, bearing, onFix } from "./gps.js?v=3.1.9-20261230154351";
+import { state } from "./state.js?v=3.2.0-20261230160525";
+import { haversine, bearing, onFix } from "./gps.js?v=3.2.0-20261230160525";
 
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
 let feats = [], area = null, loading = false, lastSaid = 0;

@@ -3,8 +3,8 @@
 //   wake:   normal mode: she only responds after "hello / hi / hey / yo NOVA" (default)
 //   off:    no listening at all; NOVA only guides. Tapping her bubble listens for one question.
 // Talking over her lowers her voice; when she's interrupted for you, she remembers the rest and picks it up after.
-import { set, state, store, subscribe } from "./state.js?v=3.1.9-20261230154351";
-import * as audio from "./audio.js?v=3.1.9-20261230154351";
+import { set, state, store, subscribe } from "./state.js?v=3.2.0-20261230160525";
+import * as audio from "./audio.js?v=3.2.0-20261230160525";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const supported = !!SR;

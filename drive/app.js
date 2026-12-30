@@ -1,18 +1,18 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.4-20261230142430";
-import * as api from "./api.js?v=3.1.4-20261230142430";
-import * as audio from "./audio.js?v=3.1.4-20261230142430";
-import * as voice from "./voice.js?v=3.1.4-20261230142430";
-import * as imu from "./imu.js?v=3.1.4-20261230142430";
-import * as events from "./events.js?v=3.1.4-20261230142430";
-import * as gps from "./gps.js?v=3.1.4-20261230142430";
-import * as nav from "./nav.js?v=3.1.4-20261230142430";
-import * as cams from "./camera.js?v=3.1.4-20261230142430";
-import * as vision from "./vision.js?v=3.1.4-20261230142430";
-import * as guide from "./guide.js?v=3.1.4-20261230142430";
-import * as nova from "./personality.js?v=3.1.4-20261230142430";
-import * as wake from "./wake.js?v=3.1.4-20261230142430";
-import * as weather from "./weather.js?v=3.1.4-20261230142430";
+import { state, set, subscribe, store } from "./state.js?v=3.1.5-20261230143005";
+import * as api from "./api.js?v=3.1.5-20261230143005";
+import * as audio from "./audio.js?v=3.1.5-20261230143005";
+import * as voice from "./voice.js?v=3.1.5-20261230143005";
+import * as imu from "./imu.js?v=3.1.5-20261230143005";
+import * as events from "./events.js?v=3.1.5-20261230143005";
+import * as gps from "./gps.js?v=3.1.5-20261230143005";
+import * as nav from "./nav.js?v=3.1.5-20261230143005";
+import * as cams from "./camera.js?v=3.1.5-20261230143005";
+import * as vision from "./vision.js?v=3.1.5-20261230143005";
+import * as guide from "./guide.js?v=3.1.5-20261230143005";
+import * as nova from "./personality.js?v=3.1.5-20261230143005";
+import * as wake from "./wake.js?v=3.1.5-20261230143005";
+import * as weather from "./weather.js?v=3.1.5-20261230143005";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -25,7 +25,16 @@ if (IOS) {
     ? "iPhone: turn off Portrait Orientation Lock in Control Center so NOVA Drive can go landscape."
     : "iPhone: for full screen, tap Share → Add to Home Screen and open NOVA Drive from there. Turn off Portrait Orientation Lock in Control Center.";
 }
-const say = (text, o = {}) => { caption(text); return voice.speak(text, o); };
+// NOVA speaks: subtitles show the text; while you're asking her something only safety alerts talk over you.
+// Your name is spoken the way you spelled it in settings ("Say it like"), so Autumn pronounces it right.
+const say = (text, o = {}) => {
+  if (wake.listening() && (o.prio || 1) < 4) return false;
+  caption(text);
+  const nm = store.get("name", ""), how = store.get("name-say", "");
+  const spoken = nm && how ? text.replace(new RegExp("\\b" + nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi"), how) : text;
+  wake.saying(spoken);
+  return voice.speak(spoken, o);
+};
 // Subtitles: the NOVA card widens and the search tucks into a round button while she talks, then everything slides back
 let subsTimer = null;
 function caption(t) {
@@ -76,7 +85,9 @@ $("goBtn").onclick = async () => {
   if (!api.hasTomTom()) caption("Add a TomTom key or the backend in ⚙️ for traffic and routes.");
   voice.prewarm([...nova.PREWARM, ...ALERT_LINES]);
   say("Drive mode selected.", { prio: 3, cat: "status", emotion: "cheerful" });
+  wake.onCaption(caption);
   if (state.permissions.mic !== "denied" && wake.supported) wake.start({ wake: onWake, command: onCommand });
+  else if (!wake.supported) caption("This browser can't listen for “hello NOVA”. Use Chrome on Android or Safari on iPhone.");
   loop();
 };
 $("exitBtn").onclick = () => { teardown(); location.reload(); };   // back to the start screen
@@ -98,7 +109,10 @@ subscribe(path => {
   if (path === "route") paintRoute();
   if (path === "voice.speaking") document.body.classList.toggle("speaking", state.voice.speaking);
   if (path === "wake.status") document.body.classList.toggle("listening", state.wake.status === "listening");
-  if (path === "wake.status" && state.wake.status === "mic-busy") caption("This phone can't listen to you while Track Recording uses the microphone. Stop recording to talk to me.");
+  if (path === "wake.status") { const s = state.wake.status; document.body.dataset.mic = s; }
+  if (path === "wake.status" && state.wake.status === "mic-busy") caption("Another app is using the microphone, so I can't hear you. Close it and I'll listen again.");
+  if (path === "wake.status" && state.wake.status === "offline") caption("Listening needs the internet on this phone. I'll keep trying.");
+  if (path === "wake.status" && state.wake.status === "denied") caption("I'm not allowed to use the microphone. Allow it for this site in your browser settings so I can hear you.");
 });
 let gT = 0;
 imu.onSample(({ t, long, lat }) => {
@@ -268,10 +282,14 @@ $("endRoute").onclick = () => { nav.clearRoute(); trip = null; caption("Navigati
 $("centerBtn").onclick = () => nav.recenter();
 
 // ── Conversation ──
-const WAKE_REPLIES = [["Yes?", "cheerful"], ["Mm-hm, I'm listening.", "warm"], ["Hey you! What's up?", "excited"]];
-function onWake() { const [t, e] = WAKE_REPLIES[Math.floor(Math.random() * WAKE_REPLIES.length)]; say(t, { prio: 1, cat: "chat", emotion: e }); }
+// called: she stops talking, a soft chime plays and the subtitles say she's listening (no spoken "Yes?" to talk over you)
+function onWake() { caption("Listening…"); }
 async function onCommand(text) {
   caption("“" + text + "”");
+  if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
+    wake.setMode("off"); paintListen(); say("Okay, I've stopped listening. I'll still guide you. Tap my bubble when you need me.", { prio: 2, cat: "status", emotion: "warm" }); return; }
+  if (/\b(start|keep|always|turn on|switch on|resume)\b.*\blisten/i.test(text)) {
+    wake.setMode("always"); paintListen(); say("I'm listening again. Just say hello NOVA.", { prio: 2, cat: "status", emotion: "cheerful" }); return; }
   const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go|get|head|way|show me the way|how (?:do|can) i get)\s+(?:me\s+)?(?:back\s+)?(?:to|towards|till)\s+(?:the\s+)?(.+)/i);
   if (navMatch) { const p = await findPlace(navMatch[1].replace(/[.?!]+$/, ""), true); if (!p) say("Hmm, I couldn't find that place.", { prio: 1, cat: "chat", emotion: "warm" }); return; }
   if (state.route && /\b(show|see|view|preview)\b.*\b(route|whole way|full way|map|trip)\b/i.test(text)) { if (trip) { openPreview(); say(briefing(false), { prio: 1, cat: "nav", emotion: "calm" }); } else nav.showOverview(); return; }
@@ -288,7 +306,7 @@ async function onCommand(text) {
   }
   catch (e) { caption("I couldn't think just now: " + e.message); }
 }
-$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.interrupt(); return; } wake.begin(); onWake(); };
+$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.clear(); return; } if (wake.supported) wake.begin(true); };
 
 // ── Cameras + vision ──
 document.querySelectorAll(".cam").forEach(sec => {
@@ -396,8 +414,28 @@ function openSettings() {
   $("sBackend").value = store.get("drive-backend", ""); $("sToken").value = store.get("drive-token", "");
   $("sGroq").value = store.get("groq-key", ""); $("sTomTom").value = store.get("tomtom-key", "");
   [["thAccel", "accel"], ["thBrake", "brake"], ["thCorner", "corner"]].forEach(([id, k]) => { const i = $(id); i.value = ths()[k].enter; i.nextElementSibling.textContent = (+i.value).toFixed(2) + " g"; });
+  $("sName").value = store.get("name", "Ishan"); $("sNameSay").value = store.get("name-say", ""); paintListen();
   paintVoice(); checkServices(); diag(); $("sheet").hidden = false;
 }
+// ── You + listening ──
+function paintListen() {
+  const m = wake.getMode();
+  document.querySelectorAll("#listenSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+  const s = state.wake.status;
+  $("listenNote").textContent = !wake.supported ? "This browser can't do speech recognition. Use Chrome on Android or Safari on iPhone."
+    : s === "denied" ? "Microphone blocked. Allow it for this site in your browser settings."
+    : m === "off" ? "NOVA isn't listening. She still guides you. Tap her bubble to ask one question."
+    : wake.IOS ? "Say “hello NOVA”, “hi NOVA” or “yo NOVA”. On iPhone she can't hear you while she's talking: tap her bubble to stop her."
+    : "Say “hello NOVA”, “hi NOVA” or “yo NOVA”, even while she's talking: she goes quiet and listens.";
+}
+document.querySelectorAll("#listenSeg button").forEach(b => b.onclick = () => { wake.setMode(b.dataset.m); paintListen(); });
+document.querySelectorAll("#namePicks button").forEach(b => b.onclick = () => { $("sName").value = b.textContent; $("sNameSay").value = ""; saveName(); });
+function saveName() {
+  const n = $("sName").value.trim().replace(/[^\p{L}\p{M} .'-]/gu, "").slice(0, 30);
+  store.set("name", n || "Ishan"); store.set("name-say", $("sNameSay").value.trim().slice(0, 40));
+}
+$("sName").onchange = saveName; $("sNameSay").onchange = saveName;
+$("sayName").onclick = () => { saveName(); say(`Hi ${store.get("name", "Ishan")}! Did I say your name right?`, { prio: 2, cat: "status", emotion: "cheerful" }); };
 $("setBtn").onclick = openSettings;
 $("sheetClose").onclick = () => $("sheet").hidden = true;
 $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").hidden = true; };

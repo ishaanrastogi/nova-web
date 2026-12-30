@@ -258,3 +258,14 @@ body:has(.preview:not([hidden])) .nova{max-width:calc(100vw - var(--cornerw) - v
 .pvlist .pv-traffic{grid-column:1/-1;color:#fff}
 .pvlist .pv-wait{grid-column:1/-1;color:rgba(255,255,255,.45)}
 .pvgo{margin-top:2px;height:38px;border-radius:12px;background:#5BD8FF;color:#04121d;font-weight:700;font-size:15px}
+
+/* v3.1.5: listening + name settings, mic indicator on NOVA's orb */
+.picks{display:flex;gap:6px;margin:2px 0 8px}
+.picks button,.seg button{padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.08);font-size:13px}
+.seg{display:flex;gap:6px;margin:4px 0}
+.seg button.on{background:#5BD8FF;color:#04121d;font-weight:600}
+.orb{position:relative}
+.orb::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid #0b1520;background:#6b7785;transition:background .2s}
+body[data-mic=ready] .orb::after{background:#5BD8FF}
+body[data-mic=listening] .orb::after{background:#fff;box-shadow:0 0 0 3px rgba(91,216,255,.6)}
+body[data-mic=paused] .orb::after,body[data-mic=denied] .orb::after,body[data-mic=offline] .orb::after,body[data-mic=mic-busy] .orb::after{background:#6b7785}

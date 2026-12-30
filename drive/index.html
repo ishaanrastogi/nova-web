@@ -11,7 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.1.4-20261230142430">
+<link rel="stylesheet" href="./drive.css?v=3.1.5-20261230143005">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -99,7 +99,7 @@
     <div class="perms">
       <button class="perm" data-perm="gps"><b>📍 Location</b><small>Map, speed, distance, navigation</small><em>Allow</em></button>
       <button class="perm" data-perm="motion"><b>📈 Motion sensors</b><small>G-force and driving reactions</small><em>Allow</em></button>
-      <button class="perm" data-perm="mic"><b>🎙️ Microphone</b><small>Say “hello” or “hi” to talk</small><em>Allow</em></button>
+      <button class="perm" data-perm="mic"><b>🎙️ Microphone</b><small>Say “hello NOVA” or “hi NOVA” to talk</small><em>Allow</em></button>
       <button class="perm" data-perm="voice"><b>🔊 NOVA's voice</b><small>Test her neural voice</small><em>Test</em></button>
     </div>
     <p class="note" id="setupNote">Cameras are asked for when you open a camera panel.</p>
@@ -120,6 +120,17 @@
       <label>TomTom key <input id="sTomTom" type="password" placeholder="TomTom API key"></label>
       <button class="sbtn" id="saveSvc">Save &amp; check</button>
     </section>
+    <section><h4>You</h4>
+      <label>What should NOVA call you? <input id="sName" maxlength="30" placeholder="Your name" autocomplete="off"></label>
+      <div class="picks" id="namePicks"><button type="button">Ishan</button><button type="button">Henry</button></div>
+      <label>Say it like (optional) <input id="sNameSay" maxlength="40" placeholder="e.g. Ish-aan" autocomplete="off"></label>
+      <p class="hint">If she says your name wrong, spell it the way it sounds. Only her voice uses this. Subtitles keep your real name.</p>
+      <button class="sbtn ghost" id="sayName">Hear her say it</button>
+    </section>
+    <section><h4>Listening</h4>
+      <div class="seg" id="listenSeg"><button type="button" data-m="always">Always listening</button><button type="button" data-m="off">Off (guide only)</button></div>
+      <p class="hint" id="listenNote"></p>
+    </section>
     <section><h4>NOVA's voice</h4><div class="status" id="voiceStatus">Not tested</div><button class="sbtn" id="testVoice">Test voice</button></section>
     <section><h4>Driving reactions (G-force thresholds)</h4>
       <label class="rng">Acceleration <input type="range" id="thAccel" min="0.15" max="0.6" step="0.05"><output></output></label>
@@ -131,7 +142,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.1.4 (20261230142430)";</script>
-<script type="module" src="./app.js?v=3.1.4-20261230142430"></script>
+<script>window.HD_VERSION = "3.1.5 (20261230143005)";</script>
+<script type="module" src="./app.js?v=3.1.5-20261230143005"></script>
 </body>
 </html>

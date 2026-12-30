@@ -4,9 +4,9 @@
 //   Calm Mode:       road camera full frame + front camera inset, speed. Sound = NOVA's voice only (not the microphone).
 // With one camera on (every iPhone), that camera fills the frame.
 // Web apps can't write into the gallery directly: iPhone → share sheet "Save Video"; Android → download (Gallery's Download album).
-import * as cams from "./camera.js?v=3.1.4-20261230142430";
-import { set, state } from "./state.js?v=3.1.4-20261230142430";
-import * as audio from "./audio.js?v=3.1.4-20261230142430";
+import * as cams from "./camera.js?v=3.1.5-20261230143005";
+import { set, state } from "./state.js?v=3.1.5-20261230143005";
+import * as audio from "./audio.js?v=3.1.5-20261230143005";
 
 const W = 1920, H = 1080, FPS = 30;
 export const MODES = { track: "Track Recording", calm: "Calm Mode" };

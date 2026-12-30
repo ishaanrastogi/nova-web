@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [3.1.9](updates/v3.1.9.md) | 30 Dec 2026 | Countdown timer heads-up, people crossing further ahead, OpenStreetMap signal and crossing alerts, directions inside guided overtaking, "please move ahead" on green |
 | [3.1.8](updates/v3.1.8.md) | 30 Dec 2026 | "What do you see?" from the road cam's detections; amber heads-up, green reminder, stop sign warning |
 | [3.1.7](updates/v3.1.7.md) | 30 Dec 2026 | Listening mode (no wake word), Normal (wake word) and Off, switch by voice or settings, mode shown by her name; she resumes her answer after you've spoken |
 | [3.1.6](updates/v3.1.6.md) | 30 Dec 2026 | Ducking: NOVA lowers her voice smoothly when you talk over her, comes back up if you stop, fades out (not cuts off) when called |

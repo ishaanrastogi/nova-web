@@ -1,6 +1,6 @@
 // "What do you see, NOVA?": a plain description of the road ahead, built only from what the road camera's detector
 // actually found (no guessing). NOVA's brain (GPT-OSS 20B) reads text, not pictures, so this is what she "sees".
-import { state } from "./state.js?v=3.1.8-20261230153530";
+import { state } from "./state.js?v=3.1.9-20261230154351";
 
 const NAMES = { car: ["car", "cars"], truck: ["truck or auto", "trucks or autos"], bus: ["bus", "buses"], motorcycle: ["bike", "bikes"],
                 bicycle: ["cycle", "cycles"], person: ["person", "people"], dog: ["dog", "dogs"], cow: ["cow", "cows"], horse: ["horse", "horses"],
@@ -35,9 +35,9 @@ export function describe(extra) {
     const where = ["ahead", "left", "right"].filter(s => g[s]).map(s => s === "ahead" ? "ahead" : "on the " + s);
     parts.push(`${num(g.n)} ${NAMES[k][g.n === 1 ? 0 : 1]} ${list(where)}`);
   });
-  let s = parts.length ? "I can see " + list(parts.slice(0, 4)) + "." : "I don't see any vehicles, people or animals ahead right now.";
+  let s = parts.length ? "I can see " + list(parts.slice(0, 4)) + "." : "I'm not picking up any vehicles, people or animals right now, but I can miss things, so keep your eyes out.";
   if (f.lead && f.lead.m) s += ` The ${NAMES[f.lead.label][0]} right in front is roughly ${Math.max(2, Math.round(f.lead.m / 5) * 5)} metres away.`;
-  if (f.light) s += ` The traffic light looks ${f.light}.`;
+  if (f.light) s += ` The traffic light looks ${f.light}` + (state.countdown && state.countdown.col === f.light ? `, about ${state.countdown.secs} seconds left on the timer.` : ".");
   if (f.stop) s += " There's a stop sign.";
   if (f.lanes && f.lanes.ok) s += ` Lane lines: ${f.lanes.leftPaint || "unclear"} on the left, ${f.lanes.rightPaint || "unclear"} on the right.`;
   return s;

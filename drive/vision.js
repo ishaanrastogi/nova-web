@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.1.8-20261230153530";
+import { set } from "./state.js?v=3.1.9-20261230154351";
 
 const VER = "0.10.35";
 const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
@@ -61,7 +61,7 @@ function lightColour(video, box) {
 
 // ── Rear analysis ──
 const VEH = new Set(["car", "truck", "bus", "motorcycle", "bicycle"]), ANIMAL = new Set(["dog", "cat", "horse", "cow", "sheep"]);
-let prevLead = null, lightHist = [], stoppedLead = null, turnedAt = -1e9;
+let prevLead = null, lightHist = [], stoppedLead = null, turnedAt = -1e9, prevPeople = [];
 // speedKmh comes from GPS (null when there's no fix)
 export function analyseRear(video, now, speedKmh) {
   if (!detector || video.readyState < 2) return null;
@@ -81,10 +81,21 @@ export function analyseRear(video, now, speedKmh) {
   // Roughly: warn when they're within ~3 s of travel, using the person's apparent height for distance.
   const v = Math.max(0, speedKmh || 0) / 3.6, warnM = Math.max(12, v * 3), urgentM = Math.max(6, v * 1.6);
   const f = (H / 2) / Math.tan(52 * Math.PI / 360);          // vertical focal length for a typical ~52° vertical view
+  objs.forEach(o => { if (o.label === "person") o.dist = o.box[3] * H > 6 ? 1.7 * f / (o.box[3] * H) : Infinity; });
+  // People crossing further ahead (up to ~6 s of travel, at least 30 m): on the road part of the picture and moving sideways
+  // between frames, or two or more people standing in the road. Earlier and softer than the in-our-path warning.
+  const crossM = Math.max(30, v * 6), people = objs.filter(o => o.label === "person" && o.cx > 0.1 && o.cx < 0.9 && o.box[1] + o.box[3] > 0.45 && o.dist < crossM);
+  let crossing = 0;
+  people.forEach(o => {
+    const p = prevPeople.filter(q => Math.abs(q.cx - o.cx) < 0.08 && Math.abs(q.h - o.box[3]) < o.box[3] * 0.35).sort((a, b) => Math.abs(a.cx - o.cx) - Math.abs(b.cx - o.cx))[0];
+    // moving toward the middle of the road (driving forward makes roadside people drift outward, never inward)
+    if (p && now - p.t < 1500 && (0.5 - p.cx) * (o.cx - p.cx) > 0 && Math.abs(o.cx - p.cx) / Math.max(0.1, (now - p.t) / 1000) > 0.025) crossing++;
+  });
+  if (crossing || people.filter(o => o.cx > 0.3 && o.cx < 0.7).length >= 2) hazards.push({ kind: "crossing", level: 1, n: Math.max(crossing, people.length) });
+  prevPeople = people.map(o => ({ cx: o.cx, h: o.box[3], t: now }));
   objs.forEach(o => {
     if (o.label === "person" && o.cx > 0.22 && o.cx < 0.78) {
-      const dist = o.box[3] * H > 6 ? 1.7 * f / (o.box[3] * H) : Infinity;
-      o.dist = dist;
+      const dist = o.dist;
       if (dist < warnM) hazards.push({ kind: "pedestrian", level: dist < urgentM ? 2 : 1, dist });
     }
     if (ANIMAL.has(o.label) && o.ahead && o.area > 0.02) hazards.push({ kind: "animal", label: o.label, level: 2 });
@@ -121,7 +132,7 @@ export function analyseRear(video, now, speedKmh) {
     }
   } else stoppedLead = null;
   events.forEach(e => emit(e.kind, e));
-  const out = { objs, counts, hazards, light: col, t: now };
+  const out = { objs, counts, hazards, light: col, lightObj: light || null, stopped, t: now };
   set("vision.rear", out); emit("rear", out);
   return out;
 }

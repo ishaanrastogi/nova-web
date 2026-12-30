@@ -274,3 +274,9 @@ body[data-mic=paused] .orb::after,body[data-mic=denied] .orb::after,body[data-mi
 #novaMode{font-style:normal;font-weight:500;letter-spacing:0;text-transform:none;color:rgba(255,255,255,.55);font-size:11px;margin-left:2px}
 body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,216,255,.45)}
 .seg{flex-wrap:wrap}
+
+/* v3.1.9: directions inside the lane guide (a card on the left; the overtaking arrow stays on the road) */
+.gnav{position:absolute;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 66px);max-width:min(320px,40vw);padding:10px 14px;border-radius:18px;color:var(--tx);display:grid;gap:3px;border-left:4px solid #fff}
+.gnav small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--tx2)}
+.gnav div{display:flex;gap:8px;align-items:baseline}.gnav b{font-size:22px;font-weight:800;white-space:nowrap}.gnav span{font-size:15px;font-weight:600}
+.gnav p{margin:0;font-size:13px;color:var(--tx2)}.gnav p:empty{display:none}

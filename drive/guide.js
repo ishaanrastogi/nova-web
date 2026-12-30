@@ -3,8 +3,8 @@
 // Guided Overtaking is information for the driver, who makes every decision: it shows the passing lane, a path
 // into it, and gaps between vehicles ahead that look long enough for a 2 m × 5 m car (plus margin), and it speaks
 // up about reasons to wait. It never says "go" or "safe": a phone camera can't see blind spots or judge oncoming speed.
-import * as lanes from "./lanes.js?v=3.1.8-20261230153530";
-import { state, store } from "./state.js?v=3.1.8-20261230153530";
+import * as lanes from "./lanes.js?v=3.1.9-20261230154351";
+import { state, store } from "./state.js?v=3.1.9-20261230154351";
 
 const VEH = new Set(["car", "truck", "bus", "motorcycle", "bicycle"]);
 // Hard-coded car size (Ishaan's car and his friend's): 2 m wide, 5 m long.

@@ -1,19 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.8-20261230153530";
-import * as api from "./api.js?v=3.1.8-20261230153530";
-import * as audio from "./audio.js?v=3.1.8-20261230153530";
-import * as voice from "./voice.js?v=3.1.8-20261230153530";
-import * as imu from "./imu.js?v=3.1.8-20261230153530";
-import * as events from "./events.js?v=3.1.8-20261230153530";
-import * as gps from "./gps.js?v=3.1.8-20261230153530";
-import * as nav from "./nav.js?v=3.1.8-20261230153530";
-import * as cams from "./camera.js?v=3.1.8-20261230153530";
-import * as vision from "./vision.js?v=3.1.8-20261230153530";
-import * as guide from "./guide.js?v=3.1.8-20261230153530";
-import * as nova from "./personality.js?v=3.1.8-20261230153530";
-import * as wake from "./wake.js?v=3.1.8-20261230153530";
-import * as weather from "./weather.js?v=3.1.8-20261230153530";
-import * as scene from "./scene.js?v=3.1.8-20261230153530";
+import { state, set, subscribe, store } from "./state.js?v=3.1.9-20261230154351";
+import * as api from "./api.js?v=3.1.9-20261230154351";
+import * as audio from "./audio.js?v=3.1.9-20261230154351";
+import * as voice from "./voice.js?v=3.1.9-20261230154351";
+import * as imu from "./imu.js?v=3.1.9-20261230154351";
+import * as events from "./events.js?v=3.1.9-20261230154351";
+import * as gps from "./gps.js?v=3.1.9-20261230154351";
+import * as nav from "./nav.js?v=3.1.9-20261230154351";
+import * as cams from "./camera.js?v=3.1.9-20261230154351";
+import * as vision from "./vision.js?v=3.1.9-20261230154351";
+import * as guide from "./guide.js?v=3.1.9-20261230154351";
+import * as nova from "./personality.js?v=3.1.9-20261230154351";
+import * as wake from "./wake.js?v=3.1.9-20261230154351";
+import * as weather from "./weather.js?v=3.1.9-20261230154351";
+import * as scene from "./scene.js?v=3.1.9-20261230154351";
+import * as countdown from "./countdown.js?v=3.1.9-20261230154351";
+import * as mapalerts from "./mapalerts.js?v=3.1.9-20261230154351";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -135,7 +137,7 @@ function flash() { let f = document.querySelector(".flash"); if (!f) { f = docum
 // ── Navigation UI + spoken guidance ──
 const fmtDist = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m";
 function paintRoute() {
-  const r = state.route; $("guide").hidden = !r; if (!r) return;
+  const r = state.route; $("guide").hidden = !r; if (!r) { $("gNav").hidden = true; return; }
   const s = r.steps[r.nextIdx];
   $("nextText").textContent = s ? s.text : "Continue"; $("nextDist").textContent = r.nextMeters != null ? fmtDist(r.nextMeters) : "";
   $("routeName").textContent = r.name; $("remKm").textContent = r.remainingKm.toFixed(1);
@@ -144,6 +146,9 @@ function paintRoute() {
   // the two directions after the next one, with how far away each is from here
   const up = $("upNext"), base = s ? s.at : 0, near = r.nextMeters != null ? r.nextMeters : 0;
   up.innerHTML = "";
+  // the lane guide covers the map: keep the next turn on screen there too (a card, apart from the overtaking arrow on the road)
+  $("gNav").hidden = !!r.previewing; $("gNavDist").textContent = $("nextDist").textContent; $("gNavText").textContent = $("nextText").textContent;
+  const t1 = r.steps[r.nextIdx + 1]; $("gNavThen").textContent = t1 ? "Then " + lower(t1.text) : "";
   r.steps.slice(r.nextIdx + 1, r.nextIdx + 3).forEach(t => { const li = document.createElement("li"); li.innerHTML = "<b></b><span></span>"; li.querySelector("b").textContent = fmtDist(near + t.at - base); li.querySelector("span").textContent = t.text; up.appendChild(li); });
 }
 // directions sit on the left under NOVA's subtitles: keep them just below her bubble however many lines she's saying
@@ -289,10 +294,19 @@ function onWake() { caption("Listening…"); }
 async function onCommand(text) { try { await handleCommand(text); } finally { wake.resumeCut(); } }
 wake.onResumeCut(c => say((c.cat === "chat" ? "Anyway, as I was saying, " : "") + c.text, { prio: c.cat === "nav" ? 3 : 1, cat: c.cat, emotion: "warm" }));
 function setListen(m, line) { wake.setMode(m); paintListen(); audio.dropCut(); say(line, { prio: 2, cat: "status", emotion: "warm" }); }
+// mapped signals / crossings / stop signs a few seconds ahead (OpenStreetMap), unless switched off by voice
+mapalerts.onAlert(a => {
+  if (!store.get("map-alerts", true) || (state.route && state.route.previewing)) return;
+  // the camera sees a red light already: the map adds nothing
+  if (a.kind === "signal" && state.vision.rear && state.vision.rear.light && cams.isOpen("rear")) return;
+  say(a.text, { prio: 3, cat: "hazard", emotion: "calm" });
+});
 let laneInfo = null;                    // last lane reading from the lane guide (only while it's open)
 guide.onGuide(e => { if (e.type === "frame") laneInfo = e.lanes; });
 const SEE = /\b(what (do|can) you see|what are you seeing|what'?s (ahead|in front|on the road|out there)|what is (ahead|in front|on the road)|anything (ahead|in front)|describe (the road|what you see)|look ahead|how'?s the road( ahead)?|tell me what you see)\b/i;
 async function handleCommand(text) {
+  if (/\b(stop|no|turn off|mute)\b.*\b(map|signal|crossing) (alerts?|warnings?)\b/i.test(text)) { store.set("map-alerts", false); say("Okay, no more map alerts for signals and crossings. The camera warnings stay on.", { prio: 2, cat: "status" }); return; }
+  if (/\b(turn on|start|enable)\b.*\b(map|signal|crossing) (alerts?|warnings?)\b/i.test(text)) { store.set("map-alerts", true); say("Map alerts are on. I'll tell you about signals and crossings ahead.", { prio: 2, cat: "status" }); return; }
   if (SEE.test(text)) { say(scene.describe({ lanes: guide.active() ? laneInfo : null }), { prio: 1, cat: "chat", emotion: "calm" }); return; }
   caption("“" + text + "”");
   if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
@@ -369,19 +383,26 @@ function drawBoxes(sec, res) {
 }
 const HAZARD_LINES = {
   pedestrian: ["Careful, there's someone on the road ahead!", "urgent"], animal: ["Watch out, animal on the road!", "urgent"],
-  closing: ["Easy, we're closing in on the car ahead!", "urgent"], "stop sign": ["Careful, there's a stop sign ahead.", "calm"],
+  closing: ["Easy, we're closing in on the car ahead!", "urgent"], crossing: ["People crossing ahead, be ready to stop.", "calm"], "stop sign": ["Careful, there's a stop sign ahead.", "calm"],
 };
 // While stopped: what NOVA sees, worded as information (never "go")
-const SEEN_LINES = { green: ["The light's turned green. Check it's clear.", "cheerful"], "lead-moved": ["The car ahead is moving.", "calm"],
+const SEEN_LINES = { green: ["The light has turned green, please move ahead.", "cheerful"], "lead-moved": ["The car ahead is moving.", "calm"],
   turning: ["Amber light, it's about to turn green. Get ready.", "calm"] };
-const STILL_GREEN = ["The light's still green. Check it's clear, then move off when you're ready.", "calm"];
+const STILL_GREEN = ["The light's still green, please move ahead.", "calm"];
+// what's right in front of us (close, in our lane): then she says what's there instead of "move ahead"
+function blockedAhead() {
+  const r = state.vision.rear; if (!r) return null;
+  const o = r.objs.filter(o => o.cx > 0.3 && o.cx < 0.7 && o.box[1] + o.box[3] > 0.55 && (o.label === "person" ? o.box[3] > 0.18 : o.area > 0.06))
+    .sort((a, b) => b.area - a.area)[0];
+  return o ? (o.label === "person" ? "someone" : o.label === "motorcycle" ? "a bike" : o.label === "truck" ? "a truck or auto" : "a " + o.label) : null;
+}
 export const ALERT_LINES = [...Object.values(HAZARD_LINES), ...Object.values(SEEN_LINES), STILL_GREEN, ["Drive mode selected.", "cheerful"],
   ["Solid line here. No overtaking.", "urgent"], ["Vehicle coming in the passing lane. Wait.", "urgent"], ["There's a vehicle in the passing lane.", "calm"],
   ["Drop back a little first, we're too close to pass.", "urgent"], ["I can't see the lane markings, so I can't check this one.", "calm"],
   ["We're in a bend. Wait for a straight.", "calm"], ["Our turn is coming up.", "calm"], ["We're already over a hundred. Let's not.", "calm"],
   ["Nothing flagged from the camera. Mirrors and blind spot are on you.", "calm"], ["My road recognition isn't running yet.", "calm"]];
 const hazardLast = {};
-let lastRear = 0, lastFront = 0, lastRemark = 0;
+let lastRear = 0, lastFront = 0, lastRemark = 0, countdownSaid = false;
 function loop() {
   // battery: tick fast only while a camera is open; otherwise just idle-check twice a second
   setTimeout(loop, cams.isOpen("rear") || cams.isOpen("front") ? 100 : 500);
@@ -394,11 +415,22 @@ function loop() {
       drawBoxes(sec, res);
       const n = Object.entries(res.counts).map(([k, c]) => c + " " + k).join(", ");
       sec.querySelector(".st").textContent = n || "clear";
+      // signal countdown: read it while we're waiting at a red, and give a heads-up a few seconds before green
+      if (res.light === "red" && (kmh < 4 || !state.gps.ok)) {
+        const c = countdown.track(countdown.read(sec.querySelector("video"), res.lightObj, "red"), now);
+        state.countdown = c;
+        if (c && c.secs >= 2 && c.secs <= 5 && !countdownSaid && !guide.overtaking()) {
+          countdownSaid = true; say(`Green in about ${c.secs} seconds. Get ready.`, { prio: 3, cat: "hazard", emotion: "calm" });
+        }
+      } else if (res.light === "green" || kmh > 8) { countdown.reset(); countdownSaid = false; state.countdown = null; }
       res.hazards.forEach(h => {
+        if (h.kind === "crossing" && res.hazards.some(x => x.kind === "pedestrian")) return;   // the closer warning says it
         const L = HAZARD_LINES[h.kind]; if (!L || Date.now() - (hazardLast[h.kind] || 0) < 20000) return;
         if (h.kind !== "stop sign" && kmh < 10 && state.gps.ok) return;   // only warn while moving
         hazardLast[h.kind] = Date.now();
-        say(L[0], { prio: h.level >= 2 ? 4 : 3, cat: "hazard", emotion: L[1] });
+        // during guided overtaking, people and animals ahead cut in over the pass guidance
+        const urgent = h.level >= 2 || (guide.overtaking() && h.kind !== "stop sign");
+        say(L[0], { prio: urgent ? 4 : 3, cat: "hazard", emotion: urgent ? "urgent" : L[1] });
         if (h.level >= 2) flash();
       });
     }
@@ -410,12 +442,16 @@ function loop() {
   }
 }
 vision.onVision(async e => {
-  if (SEEN_LINES[e.type] && Date.now() - (hazardLast[e.type] || 0) > 8000) {
-    hazardLast[e.type] = Date.now(); const [t, em] = SEEN_LINES[e.type]; say(t, { prio: 3, cat: "hazard", emotion: em });
+  if (SEEN_LINES[e.type] && !guide.overtaking() && Date.now() - (hazardLast[e.type] || 0) > 8000) {
+    hazardLast[e.type] = Date.now(); let [t, em] = SEEN_LINES[e.type];
+    if (e.type === "turning" && countdownSaid) return;
+    const b = e.type === "green" && blockedAhead();
+    if (b) { t = `The light has turned green, but there's ${b} right in front.`; em = "calm"; }
+    say(t, { prio: 3, cat: "hazard", emotion: em });
     // green and we still haven't moved 6 s later: one gentle reminder (information, never an order to go)
     if (e.type === "green") setTimeout(() => {
       const r = state.vision.rear;
-      if (cams.isOpen("rear") && state.gps.ok && state.gps.speed * 3.6 < 4 && r && r.light === "green") say(STILL_GREEN[0], { prio: 3, cat: "hazard", emotion: STILL_GREEN[1] });
+      if (cams.isOpen("rear") && state.gps.ok && state.gps.speed * 3.6 < 4 && r && r.light === "green" && !blockedAhead() && !guide.overtaking()) say(STILL_GREEN[0], { prio: 3, cat: "hazard", emotion: STILL_GREEN[1] });
     }, 6000);
   }
   if (e.type === "drowsy" && Date.now() - (hazardLast.drowsy || 0) > 30000) {

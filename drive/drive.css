@@ -239,3 +239,22 @@ body:has(.guide:not([hidden])) .nova,body.subs:has(.guide:not([hidden])) .nova{m
 .upnext li{display:flex;gap:8px;align-items:baseline;font-size:13px;color:rgba(255,255,255,.72);line-height:1.25}
 .upnext li b{flex:0 0 auto;min-width:48px;color:#5BD8FF;font-weight:600}
 .upnext li span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* v3.1.4: trip preview card (same left spot as the directions) */
+.route:has(.preview:not([hidden])){left:max(var(--gap),calc(var(--sl) + var(--gap)));right:auto;transform:none;
+  top:calc(var(--st) + var(--gap)*1.6 + var(--novah,56px));width:min(38vw,390px);max-height:calc(100vh - var(--st) - var(--sb) - var(--novah,56px) - 40px);overflow:auto}
+.route:has(.preview:not([hidden])) .guide,.route:has(.preview:not([hidden])) .where{display:none!important}
+body:has(.preview:not([hidden])) .nova{max-width:calc(100vw - var(--cornerw) - var(--gap)*3 - var(--sl) - var(--sr))}
+.preview{position:relative;display:flex;flex-direction:column;gap:6px;padding:4px 6px 4px 8px}
+.pvhead{display:flex;align-items:center;gap:8px;padding-right:34px}
+.pvhead b{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview .x{position:absolute;right:2px;top:2px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.08);font-size:13px}
+.pvtime{display:flex;align-items:baseline;gap:10px}
+.pvtime>b{font-size:26px;font-weight:700;color:#5BD8FF;letter-spacing:-.5px}
+.pvtime span{font-size:14px;color:rgba(255,255,255,.75)}.pvtime span b{color:#fff;font-size:16px}
+.pvsub{font-size:12px;color:rgba(255,255,255,.55);margin-top:-4px}
+.pvlist{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12.5px;color:rgba(255,255,255,.8)}
+.pvlist span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvlist .pv-traffic{grid-column:1/-1;color:#fff}
+.pvlist .pv-wait{grid-column:1/-1;color:rgba(255,255,255,.45)}
+.pvgo{margin-top:2px;height:38px;border-radius:12px;background:#5BD8FF;color:#04121d;font-weight:700;font-size:15px}

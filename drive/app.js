@@ -1,17 +1,18 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.3-20261228210146";
-import * as api from "./api.js?v=3.1.3-20261228210146";
-import * as audio from "./audio.js?v=3.1.3-20261228210146";
-import * as voice from "./voice.js?v=3.1.3-20261228210146";
-import * as imu from "./imu.js?v=3.1.3-20261228210146";
-import * as events from "./events.js?v=3.1.3-20261228210146";
-import * as gps from "./gps.js?v=3.1.3-20261228210146";
-import * as nav from "./nav.js?v=3.1.3-20261228210146";
-import * as cams from "./camera.js?v=3.1.3-20261228210146";
-import * as vision from "./vision.js?v=3.1.3-20261228210146";
-import * as guide from "./guide.js?v=3.1.3-20261228210146";
-import * as nova from "./personality.js?v=3.1.3-20261228210146";
-import * as wake from "./wake.js?v=3.1.3-20261228210146";
+import { state, set, subscribe, store } from "./state.js?v=3.1.4-20261230142430";
+import * as api from "./api.js?v=3.1.4-20261230142430";
+import * as audio from "./audio.js?v=3.1.4-20261230142430";
+import * as voice from "./voice.js?v=3.1.4-20261230142430";
+import * as imu from "./imu.js?v=3.1.4-20261230142430";
+import * as events from "./events.js?v=3.1.4-20261230142430";
+import * as gps from "./gps.js?v=3.1.4-20261230142430";
+import * as nav from "./nav.js?v=3.1.4-20261230142430";
+import * as cams from "./camera.js?v=3.1.4-20261230142430";
+import * as vision from "./vision.js?v=3.1.4-20261230142430";
+import * as guide from "./guide.js?v=3.1.4-20261230142430";
+import * as nova from "./personality.js?v=3.1.4-20261230142430";
+import * as wake from "./wake.js?v=3.1.4-20261230142430";
+import * as weather from "./weather.js?v=3.1.4-20261230142430";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -133,6 +134,7 @@ function paintRoute() {
 // directions sit on the left under NOVA's subtitles: keep them just below her bubble however many lines she's saying
 new ResizeObserver(() => document.documentElement.style.setProperty("--novah", $("nova").offsetHeight + "px")).observe($("nova"));
 nav.onNav(e => {
+  if (state.route && state.route.previewing && (e.type === "approach" || e.type === "step")) return;   // no turn-by-turn until he sets off
   if (e.type === "approach") say("In " + fmtDist(e.meters).replace(" m", " metres") + ", " + lower(e.step.text), { prio: 3, cat: "nav", emotion: "warm" });
   if (e.type === "step" && e.meters < 60) say(e.step.text, { prio: 3, cat: "nav", emotion: "calm" });
   if (e.type === "rerouting") say("Finding you a new route.", { prio: 3, cat: "nav" });
@@ -162,20 +164,107 @@ async function findPlace(q, autoGo) {
   } catch (err) { const x = api.explainTomTom(err.message); caption("Search failed: " + (x || err.message)); }
 }
 const fmtMins = m => m < 60 ? m + " minutes" : Math.floor(m / 60) + (Math.floor(m / 60) === 1 ? " hour" : " hours") + (m % 60 ? " " + (m % 60) + " minutes" : "");
+// ── Trip preview + briefing ──
+// A new destination becomes the route straight away, shown whole with a briefing card. Turn-by-turn starts when he
+// taps Start, says "start" / "let's go", or simply drives off.
+const clock = d => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const shortMins = m => m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+let trip = null;                          // { route, wx } for the briefing
 async function go(p) {
   $("results").hidden = true; $("whereIn").value = ""; $("whereIn").blur();
   try {
-    const r = await nav.routeTo(p);
-    const at = r.arrive.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    say(`Okay! ${p.name}: ${r.km.toFixed(1)} kilometres, about ${fmtMins(r.mins)}${r.delayMins > 3 ? `, including ${r.delayMins} minutes of traffic` : ""}. We'll get there around ${at}.`, { prio: 3, cat: "nav", emotion: "excited" });
-    // first directions straight away
-    const s0 = r.steps[0], s1 = r.steps[1];
-    if (s1) say(`${s0 && !/arrive/i.test(s0.text) ? s0.text + ". " : ""}Then in ${fmtDist(Math.max(0, s1.at - (s0 ? s0.at : 0))).replace(" m", " metres").replace(" km", " kilometres")}, ${lower(s1.text)}.`, { prio: 3, cat: "nav", emotion: "calm" });
+    const r = await nav.routeTo({ ...p, preview: true });
+    r.dest = p; r.previewing = true; r.minsLeft = r.mins;
+    trip = { route: r, wx: null };
+    openPreview();
+    const g = state.gps;
+    const wx = await Promise.race([weather.compare({ lat: g.lat, lon: g.lon }, p).catch(() => null), new Promise(res => setTimeout(() => res(null), 3500))]);
+    if (trip && trip.route === r) { trip.wx = wx; paintPreview(); }
+    say(briefing(false), { prio: 3, cat: "nav", emotion: "excited" });
   }
   catch (err) { const x = api.explainTomTom(err.message); caption("Route failed: " + (x || err.message)); }
 }
-$("routeName").onclick = () => nav.showOverview();          // tap the destination to see the whole route again
-$("endRoute").onclick = () => { nav.clearRoute(); caption("Navigation ended."); };
+// Pieces of the briefing, each with whether it's worth saying out loud
+function tripFacts() {
+  const r = trip.route, wx = trip.wx || {}, f = [];
+  const mins = r.minsLeft || r.mins;
+  f.push({ key: "time", say: true, text: `${fmtMins(mins)}, you'll be there by ${clock(r.arrive)}` });
+  // only slowdowns still ahead of us, with the time to reach them counted from where we are now
+  const done = Math.max(0, (r.km - r.remainingKm) * 1000), gone = (r.freeMins || r.mins) * done / Math.max(1, r.km * 1000);
+  const ahead = (r.jams || []).filter(x => x.at + x.km * 1000 > done).map(x => ({ ...x, minsTo: Math.max(0, Math.round(x.minsTo - gone)) }));
+  const j = ahead[0], extra = ahead.reduce((a, x) => a + x.delayMins, 0);
+  if (!j) f.push({ key: "traffic", say: true, text: r.delayMins > 3 ? `about ${r.delayMins} minutes of traffic on the way` : "the roads look clear all the way", card: r.delayMins > 3 ? `+${r.delayMins} min traffic` : "Clear all the way" });
+  else {
+    const where = j.road ? ` on ${j.road}` : "", more = (ahead.length > 1 && extra > j.delayMins) ? ` minutes, ${extra} in all` : " minutes";
+    const text = j.minsTo < 3 ? `slow traffic right away${where}, adding about ${j.delayMins}${more}`
+                              : `clear for the first ${j.minsTo} minutes, then slow traffic${where} adds about ${j.delayMins}${more}`;
+    f.push({ key: "traffic", say: true, text, card: j.minsTo < 3 ? `Slow now${where} · +${extra} min` : `Slow in ${j.minsTo} min${where} · +${extra} min` });
+  }
+  const h = wx.here, t = wx.there;
+  if (t) {
+    const d = h ? Math.round(t.feels - h.feels) : 0;
+    const feel = Math.abs(d) >= 2 ? `it'll feel ${Math.abs(d)} degrees ${d > 0 ? "warmer" : "cooler"} there, about ${Math.round(t.feels)}` : `it feels about ${Math.round(t.feels)} degrees there, same as here`;
+    f.push({ key: "feel", say: Math.abs(d) >= 3 || t.feels >= 38 || t.feels <= 8, text: feel, card: `Feels ${Math.round(t.feels)}°${h && Math.abs(d) >= 1 ? ` (${d > 0 ? "+" : ""}${d}° vs here)` : ""}` });
+    const wet = t.code >= 51 || t.rain > 0.2, fog = t.code === 45 || t.code === 48;
+    f.push({ key: "sky", say: wet || fog || t.code >= 95, text: wet || fog ? `${t.sky} there, so take it easy` : `${t.sky} skies there`, card: t.sky ? t.sky[0].toUpperCase() + t.sky.slice(1) : "" });
+    const w = Math.round(t.wind), gust = Math.round(t.gust || 0);
+    f.push({ key: "wind", say: w >= 25 || gust >= 40, text: w >= 25 || gust >= 40 ? `it's windy, about ${w} kilometres an hour from the ${t.windFrom}${gust > w + 10 ? `, gusting ${gust}` : ""}` : `light wind, about ${w} kilometres an hour`,
+             card: `Wind ${w}${gust > w + 10 ? `–${gust}` : ""} km/h` });
+  }
+  const a = wx.airThere;
+  if (a) f.push({ key: "air", say: a.aqi > 200, text: a.aqi > 200 ? `the air is ${a.label} there, AQI ${a.aqi}, so keep the windows up` : `the air is ${a.label}, AQI ${a.aqi}`, card: `AQI ${a.aqi} · ${a.label}` });
+  return f;
+}
+const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+function briefing(full) {
+  if (!trip) return "There's no trip set right now.";
+  const f = tripFacts(), r = trip.route;
+  // out loud, only what matters, most important first: rain or fog, bad air, strong wind, a big temperature change
+  const rank = { sky: 0, air: 1, wind: 2, feel: 3 };
+  const extras = f.filter(x => x.key !== "time" && x.key !== "traffic" && (full || x.say)).sort((a, b) => full ? 0 : rank[a.key] - rank[b.key]).slice(0, full ? 9 : 2);
+  const lines = [`${r.name}: ${f[0].text}.`, cap1(f[1].text) + "."].concat(extras.map(x => cap1(x.text) + "."));
+  if (!full && r.previewing) lines.push("Tap start, or just drive.");
+  return lines.join(" ");
+}
+function openPreview() { $("preview").hidden = false; paintPreview(); nav.showOverview(true); }
+function closePreview() { $("preview").hidden = true; }
+function paintPreview() {
+  if (!trip || !state.route) return closePreview();
+  const r = state.route, f = tripFacts();
+  $("pvName").textContent = r.name;
+  $("pvMins").textContent = shortMins(r.minsLeft || r.mins);
+  $("pvArrive").textContent = clock(r.arrive);
+  $("pvSub").textContent = `${r.remainingKm.toFixed(1)} km · now ${clock(new Date())}`;
+  const list = $("pvList"); list.innerHTML = "";
+  f.filter(x => x.card).forEach(x => { const d = document.createElement("span"); d.className = "pv-" + x.key; d.textContent = x.card; list.appendChild(d); });
+  if (!trip.wx) { const d = document.createElement("span"); d.className = "pv-wait"; d.textContent = "Weather & air: loading…"; list.appendChild(d); }
+  else if (!trip.wx.there && !trip.wx.airThere) { const d = document.createElement("span"); d.textContent = "Weather & air unavailable"; list.appendChild(d); }
+  $("pvStart").textContent = r.previewing ? "Start" : "Back to driving";
+}
+function startTrip() {
+  const r = state.route; if (!r) return;
+  const wasPreview = r.previewing;
+  closePreview(); nav.startGuidance();
+  if (!wasPreview) return;
+  const s0 = r.steps[0], s1 = r.steps[1];
+  if (s1) say(`${s0 && !/arrive/i.test(s0.text) ? s0.text + ". " : ""}Then in ${fmtDist(Math.max(0, s1.at - (s0 ? s0.at : 0))).replace(" m", " metres").replace(" km", " kilometres")}, ${lower(s1.text)}.`, { prio: 3, cat: "nav", emotion: "calm" });
+  else say("Let's go!", { prio: 3, cat: "nav", emotion: "excited" });
+}
+$("pvStart").onclick = startTrip;
+$("pvCancel").onclick = () => { closePreview(); nav.clearRoute(); trip = null; caption("Route cancelled."); };
+// driving off counts as Start; the card's times stay live while it's open
+let movingSince = 0;
+setInterval(() => {
+  const r = state.route;
+  if (!r) { if (!$("preview").hidden) closePreview(); return; }
+  if (r.previewing) {
+    if ((state.gps.speed || 0) * 3.6 > 12) { movingSince = movingSince || Date.now(); if (Date.now() - movingSince > 3000) startTrip(); } else movingSince = 0;
+    if (!r.minsLeft || r.nextMeters == null) r.arrive = new Date(Date.now() + (r.minsLeft || r.mins) * 60000);   // still parked: arrival moves with the clock
+  }
+  if (!$("preview").hidden) paintPreview();
+}, 1000);
+$("routeName").onclick = () => { if (trip) openPreview(); else nav.showOverview(); };          // tap the destination: whole route + briefing again
+$("endRoute").onclick = () => { nav.clearRoute(); trip = null; caption("Navigation ended."); };
 $("centerBtn").onclick = () => nav.recenter();
 
 // ── Conversation ──
@@ -185,7 +274,12 @@ async function onCommand(text) {
   caption("“" + text + "”");
   const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go|get|head|way|show me the way|how (?:do|can) i get)\s+(?:me\s+)?(?:back\s+)?(?:to|towards|till)\s+(?:the\s+)?(.+)/i);
   if (navMatch) { const p = await findPlace(navMatch[1].replace(/[.?!]+$/, ""), true); if (!p) say("Hmm, I couldn't find that place.", { prio: 1, cat: "chat", emotion: "warm" }); return; }
-  if (state.route && /\b(show|see|view)\b.*\b(route|whole way|full way|map)\b/i.test(text)) { nav.showOverview(); say(`Here's the whole route. ${state.route.remainingKm.toFixed(1)} kilometres to go.`, { prio: 1, cat: "nav", emotion: "calm" }); return; }
+  if (state.route && /\b(show|see|view|preview)\b.*\b(route|whole way|full way|map|trip)\b/i.test(text)) { if (trip) { openPreview(); say(briefing(false), { prio: 1, cat: "nav", emotion: "calm" }); } else nav.showOverview(); return; }
+  if (state.route && state.route.previewing && /^\s*(ok(ay)?\s*,?\s*)?(start|let'?s go|go|begin|start (the )?(navigation|route|trip)|let'?s (do it|start))\b/i.test(text)) { startTrip(); return; }
+  if (trip && state.route && /\b(tell me more|more details|full (details|briefing|report)|what('?s| is) the (weather|wind|air|pollution|aqi|temperature)|how('?s| is) the (weather|wind|air|traffic)|when will i (reach|get there|arrive)|eta)\b/i.test(text)) {
+    if (!trip.wx) { const g = state.gps; trip.wx = await weather.compare({ lat: g.lat, lon: g.lon }, trip.route.dest).catch(() => null); }
+    say(briefing(true), { prio: 1, cat: "nav", emotion: "calm" }); return;
+  }
   if (/\b(stop|end|cancel)\b.*\b(navigation|route)\b/i.test(text)) { nav.clearRoute(); say("Navigation off.", { prio: 1, cat: "chat" }); return; }
   try {
     const r = await nova.talk(text);

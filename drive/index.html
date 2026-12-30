@@ -11,7 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.1.3-20261228210146">
+<link rel="stylesheet" href="./drive.css?v=3.1.4-20261230142430">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -30,6 +30,13 @@
   <div class="glass route" id="routeCard">
     <form id="whereForm" class="where" autocomplete="off"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.42 1.4-5.39-5.38A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg><input id="whereIn" placeholder="Where to?" enterkeyhint="go"></form>
     <div class="results" id="results" hidden></div>
+    <div class="preview" id="preview" hidden>
+      <div class="pvhead"><b id="pvName"></b><button class="x" id="pvCancel" aria-label="Cancel route">✕</button></div>
+      <div class="pvtime"><b id="pvMins">–</b><span>arrive <b id="pvArrive">–</b></span></div>
+      <div class="pvsub" id="pvSub"></div>
+      <div class="pvlist" id="pvList"></div>
+      <button class="pvgo" id="pvStart">Start</button>
+    </div>
     <div class="guide" id="guide" hidden>
       <div class="next"><b id="nextDist">–</b><span id="nextText">Continue</span></div>
       <div class="sum"><span id="routeName"></span><span><b id="remKm">–</b> km · <b id="eta">–</b><em id="delay"></em></span></div>
@@ -124,7 +131,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.1.3 (20261228210146)";</script>
-<script type="module" src="./app.js?v=3.1.3-20261228210146"></script>
+<script>window.HD_VERSION = "3.1.4 (20261230142430)";</script>
+<script type="module" src="./app.js?v=3.1.4-20261230142430"></script>
 </body>
 </html>

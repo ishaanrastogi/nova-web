@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.1.3-20261228210146";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.3-20261228210146";
-import { haversine } from "./gps.js?v=3.1.3-20261228210146";
+import { state, set, subscribe } from "./state.js?v=3.1.4-20261230142430";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle } from "./api.js?v=3.1.4-20261230142430";
+import { haversine } from "./gps.js?v=3.1.4-20261230142430";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
@@ -87,28 +87,53 @@ export async function search(q) {
 export async function routeTo(dest) {
   const g = state.gps; if (g.lat == null) throw new Error("Waiting for GPS");
   const d = await tomtom(`/routing/1/calculateRoute/${g.lat},${g.lon}:${dest.lat},${dest.lon}/json`,
-    { traffic: "true", travelMode: "car", routeType: "fastest", instructionsType: "text", language: "en-GB", computeTravelTimeFor: "all" });
+    { traffic: "true", travelMode: "car", routeType: "fastest", instructionsType: "text", language: "en-GB", computeTravelTimeFor: "all", sectionType: "traffic" });
   const r = d.routes[0], s = r.summary;
   const points = r.legs.flatMap(l => l.points.map(p => [p.latitude, p.longitude]));
   const steps = (r.guidance && r.guidance.instructions || []).map(i => ({ text: i.message, at: i.routeOffsetInMeters, lat: i.point.latitude, lon: i.point.longitude }));
   const route = { name: dest.name, dest, points, km: s.lengthInMeters / 1000, mins: Math.round(s.travelTimeInSeconds / 60),
                   delayMins: Math.round((s.trafficDelayInSeconds || 0) / 60), arrive: new Date(s.arrivalTime), steps, nextIdx: 0, remainingKm: s.lengthInMeters / 1000 };
+  route.jams = jams(r, points, steps, s);
+  route.freeMins = Math.round((s.noTrafficTravelTimeInSeconds || (s.travelTimeInSeconds - (s.trafficDelayInSeconds || 0))) / 60);
   draw(route); set("route", route); emit("route", { route });
-  overview(route);
+  overview(route, !!dest.preview);
   return route;
 }
-// Show the whole route first (about 8 s), then go back to following the car unless he has moved the map himself
+// Slow traffic along the route: where it starts, how long until we reach it, how much it adds, and which road
+function jams(r, points, steps, s) {
+  const cum = [0];
+  for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + haversine({ lat: points[i - 1][0], lon: points[i - 1][1] }, { lat: points[i][0], lon: points[i][1] }));
+  const scale = s.lengthInMeters / Math.max(1, cum[cum.length - 1]);
+  const freeSec = s.noTrafficTravelTimeInSeconds || (s.travelTimeInSeconds - (s.trafficDelayInSeconds || 0));
+  let before = 0;
+  return (r.sections || []).filter(x => x.sectionType === "TRAFFIC" && (x.delayInSeconds || 0) >= 45)
+    .sort((a, b) => a.startPointIndex - b.startPointIndex)
+    .map(x => {
+      const at = (cum[x.startPointIndex] || 0) * scale, end = (cum[x.endPointIndex] || 0) * scale;
+      const minsTo = Math.round((freeSec * at / s.lengthInMeters + before) / 60);
+      before += x.delayInSeconds;
+      // the road it's on: the last instruction before the slowdown that names one
+      const named = steps.filter(t => t.at <= at + 50).reverse().map(t => (t.text.match(/\b(?:onto|on|along|towards)\s+(.+?)(?:\s+towards\b|,|$)/i) || [])[1]).find(Boolean);
+      return { at, km: (end - at) / 1000, minsTo, delayMins: Math.max(1, Math.round(x.delayInSeconds / 60)), kind: (x.simpleCategory || "JAM").toLowerCase(),
+               speed: x.effectiveSpeedInKmh, road: named || null };
+    });
+}
+
+// Show the whole route first (about 8 s, or until he starts when it's a preview), then follow the car again
 let overviewT = null;
-function overview(route) {
+function overview(route, hold) {
   if (!map || !routeLine) return;
   clearTimeout(overviewT);
   const show = () => { if (map._animatingZoom) { map.once("zoomend", show); return; }
     follow = false; emit("follow", { follow, overview: true });
-    try { map.fitBounds(routeLine.getBounds().extend([state.gps.lat, state.gps.lon]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 120], animate: false }); } catch (_) {} };
+    // a preview keeps the route clear of the briefing card on the left
+    const pad = hold ? { paddingTopLeft: [Math.min(innerWidth * 0.42, 430), Math.max(96, (document.getElementById("nova") || {}).offsetHeight || 0) + 30], paddingBottomRight: [110, 110] } : { paddingTopLeft: [40, 90], paddingBottomRight: [40, 120] };
+    try { map.fitBounds(routeLine.getBounds().extend([state.gps.lat, state.gps.lon]), { ...pad, animate: false }); } catch (_) {} };
   show();
-  overviewT = setTimeout(() => { if (state.route === route) recenter(); }, 8000);
+  if (!hold) overviewT = setTimeout(() => { if (state.route === route) recenter(); }, 8000);
 }
-export function showOverview() { if (state.route) overview(state.route); }
+export function showOverview(hold) { if (state.route) overview(state.route, hold); }
+export function startGuidance() { clearTimeout(overviewT); if (state.route) { state.route.previewing = false; set("route", state.route); } recenter(); }
 export function clearRoute() { if (routeLine) { map.removeLayer(routeLine); map.removeLayer(routeCasing); } routeLine = null; set("route", null); }
 function draw(route, tries = 0) {
   const L = window.L;
@@ -139,6 +164,10 @@ function progress(g) {
   if (r.polyLen == null) { let L = 0; for (let i = 0; i < r.points.length - 1; i++) L += haversine({ lat: r.points[i][0], lon: r.points[i][1] }, { lat: r.points[i + 1][0], lon: r.points[i + 1][1] }); r.polyLen = L; }
   const done = Math.max(0, Math.min(r.km * 1000, (r.polyLen - rem) * (r.km * 1000 / Math.max(1, r.polyLen))));
   r.remainingKm = Math.max(0, r.km - done / 1000);
+  // arrival from now: the time still to drive, plus the traffic delays still ahead of us
+  const ahead = (r.jams || []).filter(j => j.at > done).reduce((a, j) => a + j.delayMins, 0);
+  r.minsLeft = Math.max(1, Math.round((r.freeMins || r.mins) * (r.remainingKm / Math.max(0.01, r.km)) + ahead));
+  r.arrive = new Date(Date.now() + r.minsLeft * 60000);
   let next = r.steps.findIndex(s => s.at > done + 15); if (next < 0) next = r.steps.length - 1;
   const distToNext = next >= 0 ? Math.max(0, r.steps[next].at - done) : 0;
   if (next !== r.nextIdx) { r.nextIdx = next; emit("step", { step: r.steps[next], meters: distToNext }); }

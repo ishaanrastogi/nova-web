@@ -1,6 +1,6 @@
 // GPS tracking: position, speed, heading, odometer (total km persisted, trip km), and GPS acceleration for IMU calibration.
-import { set, patch, state, store } from "./state.js?v=3.3.0-20261230171807";
-import { teach } from "./imu.js?v=3.3.0-20261230171807";
+import { set, patch, state, store } from "./state.js?v=3.3.1-20261230174448";
+import { teach } from "./imu.js?v=3.3.1-20261230174448";
 
 let watchId = null, last = null, prevSpeed = null;
 const listeners = new Set();
@@ -25,7 +25,8 @@ function onPos(p) {
   let heading = c.heading != null && !isNaN(c.heading) ? c.heading : null;
   if (last) {
     const dt = (now - last.ts) / 1000, d = haversine(last, fix);
-    if (speed == null && dt > 0) speed = d / dt;
+    // no speed from the device: work it out only from two good fixes, so a Wi-Fi location jump never shows as speed
+    if (speed == null) speed = dt >= 0.5 && c.accuracy <= 30 && (last.acc ?? 99) <= 30 && d > Math.max(3, c.accuracy) && d / dt < 70 ? d / dt : 0;
     if (heading == null && d > 4) heading = bearing(last, fix);
     // odometer: only count movement that is clearly real (good accuracy, plausible speed, beyond GPS jitter)
     if (dt > 0 && c.accuracy <= 30 && d > Math.max(3, c.accuracy * 0.3) && d / dt < 70) {

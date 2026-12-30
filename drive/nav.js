@@ -1,7 +1,7 @@
 // Leaflet navigation: base map, smooth position marker, route line, TomTom traffic overlay, routing and re-routing.
-import { state, set, subscribe } from "./state.js?v=3.2.1-20261230162242";
-import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle, count } from "./api.js?v=3.2.1-20261230162242";
-import { haversine } from "./gps.js?v=3.2.1-20261230162242";
+import { state, set, subscribe } from "./state.js?v=3.3.0-20261230162831";
+import { tomtom, trafficTileUrl, hasTomTom, findTrafficStyle, trafficStyle, count } from "./api.js?v=3.3.0-20261230162831";
+import { haversine } from "./gps.js?v=3.3.0-20261230162831";
 
 let map, me, routeLine, routeCasing, traffic, follow = true, vec = null;
 let shown = null, target = null, anim = 0;
@@ -12,8 +12,8 @@ const emit = (type, data) => listeners.forEach(fn => fn({ type, ...data }));
 export function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   return new Promise((res, rej) => {
-    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(css);
-    const s = document.createElement("script"); s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.onload = () => res(window.L); s.onerror = rej; document.head.appendChild(s);
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = new URL("./vendor/leaflet/leaflet.css", import.meta.url).href; document.head.appendChild(css);
+    const s = document.createElement("script"); s.src = new URL("./vendor/leaflet/leaflet.js", import.meta.url).href; s.onload = () => res(window.L); s.onerror = rej; document.head.appendChild(s);
   });
 }
 

@@ -2,10 +2,10 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.2.1-20261230162242";
+import { set } from "./state.js?v=3.3.0-20261230162831";
 
-const VER = "0.10.35";
-const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}`;
+// MediaPipe 0.10.35 and its models are hosted with the app (vendor/), so no outside site can change this code.
+const BASE = new URL("./vendor/mediapipe", import.meta.url).href, MODELS = new URL("./vendor/models/", import.meta.url).href;
 let lib = null, detector = null, face = null;
 const listeners = new Set();
 export const onVision = fn => listeners.add(fn);
@@ -21,8 +21,7 @@ const delegate = () => "GPU";
 // Detector: EfficientDet-Lite2 (sees about 40% more people and 60% more vehicles than Lite0 on Delhi footage), stepping
 // down to Lite0 by itself if the phone takes too long per frame. Plus a "zoom" pass: the far road at full camera
 // resolution, which finds smaller, further things (measured: +25–30% people and vehicles found).
-const MODEL = { lite0: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",
-                lite2: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2/float16/1/efficientdet_lite2.tflite" };
+const MODEL = { lite0: MODELS + "efficientdet_lite0.tflite", lite2: MODELS + "efficientdet_lite2.tflite" };
 let model = null, perf = { ms: [], zoomOn: true, lastStep: 0 };
 export const perfInfo = () => ({ model, avgMs: perf.ms.length ? Math.round(perf.ms.reduce((a, b) => a + b, 0) / perf.ms.length) : null, zoom: perf.zoomOn });
 export async function initRear(want) {
@@ -62,7 +61,7 @@ function iou(a, b) {
 export async function initFront() {
   if (face) return face;
   const L = await load();
-  const opts = d => ({ baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", delegate: d },
+  const opts = d => ({ baseOptions: { modelAssetPath: MODELS + "face_landmarker.task", delegate: d },
     runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true });
   try { face = await L.FaceLandmarker.createFromOptions(L.fileset, opts(delegate())); }
   catch (_) { face = await L.FaceLandmarker.createFromOptions(L.fileset, opts("CPU")); }

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.tomtom.com; connect-src 'self' https://api.tomtom.com https://api.groq.com https://api.open-meteo.com https://air-quality-api.open-meteo.com https://overpass-api.de https://overpass.kumi.systems https://*.workers.dev; media-src 'self' blob: mediastream:; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#05080d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.2.1-20261230162242">
+<link rel="stylesheet" href="./drive.css?v=3.3.0-20261230162831">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -22,6 +23,7 @@
 
 <!-- Dashboard -->
 <div class="hud" id="hud" hidden>
+  <div class="camon" id="camOn" hidden>Camera on · stays on this phone</div>
   <div class="glass nova" id="nova" role="button" aria-label="Talk to NOVA">
     <div class="orb" id="orb"><i></i></div>
     <div class="nt"><b>NOVA <em id="novaMode"></em></b><span id="caption">Ready when you are.</span></div>
@@ -145,6 +147,10 @@
       <label>Lens <select id="lensSel"><option value="">Phone's default back camera</option></select></label>
       <p class="hint">Run "Check cameras and speed" above to list the lenses. Changes apply next time the road cam opens.</p>
     </section>
+    <section><h4>Privacy</h4>
+      <p class="hint">The camera is analysed on this phone and never uploaded or recorded. Your location goes to TomTom (routes, traffic), Open-Meteo (weather, rounded to about 10 km) and OpenStreetMap (map, signals). What you say goes to Groq as text.</p>
+      <div class="row2"><button class="sbtn" id="privStop">Turn off camera, mic and GPS</button><button class="sbtn ghost" id="wipe">Delete my data on this phone</button></div>
+    </section>
     <section><h4>NOVA's voice</h4><div class="status" id="voiceStatus">Not tested</div><button class="sbtn" id="testVoice">Test voice</button></section>
     <section><h4>Driving reactions (G-force thresholds)</h4>
       <label class="rng">Acceleration <input type="range" id="thAccel" min="0.15" max="0.6" step="0.05"><output></output></label>
@@ -156,7 +162,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.2.1 (20261230162242)";</script>
-<script type="module" src="./app.js?v=3.2.1-20261230162242"></script>
+<script src="./version.js?v=3.3.0-20261230162831"></script>
+<script type="module" src="./app.js?v=3.3.0-20261230162831"></script>
 </body>
 </html>

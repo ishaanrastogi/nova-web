@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.2.1-20261230162242";
-import * as api from "./api.js?v=3.2.1-20261230162242";
-import * as audio from "./audio.js?v=3.2.1-20261230162242";
-import * as voice from "./voice.js?v=3.2.1-20261230162242";
-import * as imu from "./imu.js?v=3.2.1-20261230162242";
-import * as events from "./events.js?v=3.2.1-20261230162242";
-import * as gps from "./gps.js?v=3.2.1-20261230162242";
-import * as nav from "./nav.js?v=3.2.1-20261230162242";
-import * as cams from "./camera.js?v=3.2.1-20261230162242";
-import * as vision from "./vision.js?v=3.2.1-20261230162242";
-import * as guide from "./guide.js?v=3.2.1-20261230162242";
-import * as nova from "./personality.js?v=3.2.1-20261230162242";
-import * as wake from "./wake.js?v=3.2.1-20261230162242";
-import * as weather from "./weather.js?v=3.2.1-20261230162242";
-import * as scene from "./scene.js?v=3.2.1-20261230162242";
-import * as countdown from "./countdown.js?v=3.2.1-20261230162242";
-import * as mapalerts from "./mapalerts.js?v=3.2.1-20261230162242";
+import { state, set, subscribe, store } from "./state.js?v=3.3.0-20261230162831";
+import * as api from "./api.js?v=3.3.0-20261230162831";
+import * as audio from "./audio.js?v=3.3.0-20261230162831";
+import * as voice from "./voice.js?v=3.3.0-20261230162831";
+import * as imu from "./imu.js?v=3.3.0-20261230162831";
+import * as events from "./events.js?v=3.3.0-20261230162831";
+import * as gps from "./gps.js?v=3.3.0-20261230162831";
+import * as nav from "./nav.js?v=3.3.0-20261230162831";
+import * as cams from "./camera.js?v=3.3.0-20261230162831";
+import * as vision from "./vision.js?v=3.3.0-20261230162831";
+import * as guide from "./guide.js?v=3.3.0-20261230162831";
+import * as nova from "./personality.js?v=3.3.0-20261230162831";
+import * as wake from "./wake.js?v=3.3.0-20261230162831";
+import * as weather from "./weather.js?v=3.3.0-20261230162831";
+import * as scene from "./scene.js?v=3.3.0-20261230162831";
+import * as countdown from "./countdown.js?v=3.3.0-20261230162831";
+import * as mapalerts from "./mapalerts.js?v=3.3.0-20261230162831";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -110,6 +110,7 @@ subscribe(path => {
   if (path === "gps") $("spd").textContent = Math.round(state.gps.speed * 3.6);
   if (path === "odo") { $("tripKm").textContent = state.odo.trip.toFixed(1); $("totalKm").textContent = state.odo.total < 100 ? state.odo.total.toFixed(1) : Math.round(state.odo.total); }
   if (path === "route") paintRoute();
+  if (path.startsWith("cams.")) $("camOn").hidden = !(cams.isOpen("rear") || cams.isOpen("front"));
   if (path === "voice.speaking") document.body.classList.toggle("speaking", state.voice.speaking);
   if (path === "wake.status") document.body.classList.toggle("listening", state.wake.status === "listening");
   if (path === "wake.status") { const s = state.wake.status; document.body.dataset.mic = s; paintListen(); }
@@ -339,6 +340,7 @@ async function handleCommand(text) {
   const res = text.match(/\b(?:switch|change|go|set)\b.*\b(4 ?k|1080 ?p?|full hd|auto(?:matic)?)\b/i);
   if (res) { const r = /4/.test(res[1]) ? "4k" : /auto/i.test(res[1]) ? "auto" : "1080"; await setRes(r, true);
     say(r === "auto" ? "Okay, I'll pick 1080p or 4K myself." : `Okay, road camera at ${r === "4k" ? "4K" : "1080p"}` + (cams.isOpen("rear") ? "." : " next time it opens."), { prio: 2, cat: "status" }); return; }
+  if (/\b(privacy mode|turn (everything|it all) off|stop (the )?camera and (the )?(mic|microphone))\b/i.test(text)) { privacyStop(); return; }
   if (SEE.test(text)) { say(scene.describe({ lanes: guide.active() ? laneInfo : null }), { prio: 1, cat: "chat", emotion: "calm" }); return; }
   caption("“" + text + "”");
   if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
@@ -553,6 +555,28 @@ setInterval(async () => {
   paintCam();
 }, 15000);
 $("lensSel").onchange = e => store.set("rear-lens", e.target.value);
+// ── Privacy: one switch for camera, mic and GPS, and wiping what this phone keeps ──
+function privacyStop() {
+  if (cams.isOpen("rear")) $("camRear").querySelector("[data-act=close]").click();
+  if (cams.isOpen("front")) $("camFront").querySelector("[data-act=close]").click();
+  if (guide.active()) closeGuide();
+  wake.setMode("off"); paintListen(); gps.stop(); audio.dropCut();
+  privOff = true; $("privStop").textContent = "Turn mic and GPS back on";
+  say("Camera, microphone and location are off. Tap the same button in Settings to turn them back on.", { prio: 2, cat: "status" });
+}
+let privOff = false;
+$("privStop").onclick = () => {
+  if (!privOff) return privacyStop();
+  privOff = false; $("privStop").textContent = "Turn off camera, mic and GPS";
+  gps.start(); wake.setMode("wake"); paintListen();
+  say("Location and listening are back on. Open the road cam when you want it.", { prio: 2, cat: "status" });
+};
+$("wipe").onclick = async () => {
+  if (!confirm("Delete everything NOVA HyperDrive keeps on this phone: keys, passphrase, name, settings, trip data and her saved voice clips? This can't be undone.")) return;
+  privacyStop();
+  try { localStorage.clear(); sessionStorage.clear(); for (const k of await caches.keys()) await caches.delete(k); } catch (_) {}
+  location.reload();
+};
 // ── "This phone": what HyperDrive can do here, tested live (not a list per model) ──
 let camList = store.get("cam-check", null);
 async function phoneName() {

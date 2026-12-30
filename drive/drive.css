@@ -293,3 +293,7 @@ body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,
 .usage div{display:grid;gap:2px;font-size:13px;color:var(--tx)}.usage span{color:var(--tx2);font-size:12px}
 .usage i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
 .usage i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:#5BD8FF}
+
+/* camera-on sign (privacy) */
+.camon{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:50%;transform:translateX(-50%);z-index:60;padding:4px 10px 4px 22px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;pointer-events:none}
+.camon::before{content:"";position:absolute;left:9px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}

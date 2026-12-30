@@ -1,6 +1,6 @@
 // Weather and air at the destination compared with here, for the trip briefing.
-// Open-Meteo: free, no key. Only the two points (here and the destination) are sent, rounded to ~1 km.
-const r2 = x => Math.round(x * 100) / 100;
+// Open-Meteo: free, no key. Only the two points (here and the destination) are sent, rounded to ~10 km.
+const r2 = x => Math.round(x * 10) / 10;           // about 10 km: weather doesn't need more
 
 // India's CPCB AQI from PM2.5 (µg/m³): breakpoints 30/60/90/120/250
 const BANDS = [[0, 30, 0, 50, "good"], [30, 60, 50, 100, "satisfactory"], [60, 90, 100, 200, "moderate"],

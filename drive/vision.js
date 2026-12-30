@@ -2,7 +2,7 @@
 // Rear: EfficientDet-Lite0 (COCO classes) for vehicles, people, animals, traffic lights and stop signs.
 //   Limitation: COCO has no general road-sign classes, so only stop signs and traffic lights are recognised as signs.
 // Front: Face Landmarker with blendshapes for expressions (smile, surprise, eyes closing, yawning).
-import { set } from "./state.js?v=3.3.0-20261230162831";
+import { set } from "./state.js?v=3.3.0-20261230163005";
 
 // MediaPipe 0.10.35 and its models are hosted with the app (vendor/), so no outside site can change this code.
 const BASE = new URL("./vendor/mediapipe", import.meta.url).href, MODELS = new URL("./vendor/models/", import.meta.url).href;

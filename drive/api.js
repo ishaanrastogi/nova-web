@@ -1,6 +1,6 @@
 // Talks to NOVA's services. Preferred: the NOVA Drive backend (keys live there as environment variables).
 // Fallback while the backend isn't deployed: keys the owner saved in Settings on this phone (never in the published code).
-import { store } from "./state.js?v=3.3.0-20261230162831";
+import { store } from "./state.js?v=3.3.0-20261230163005";
 
 const cfg = () => ({
   // on Cloudflare Pages the backend is on the same site at /api

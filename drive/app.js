@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.3.0-20261230162831";
-import * as api from "./api.js?v=3.3.0-20261230162831";
-import * as audio from "./audio.js?v=3.3.0-20261230162831";
-import * as voice from "./voice.js?v=3.3.0-20261230162831";
-import * as imu from "./imu.js?v=3.3.0-20261230162831";
-import * as events from "./events.js?v=3.3.0-20261230162831";
-import * as gps from "./gps.js?v=3.3.0-20261230162831";
-import * as nav from "./nav.js?v=3.3.0-20261230162831";
-import * as cams from "./camera.js?v=3.3.0-20261230162831";
-import * as vision from "./vision.js?v=3.3.0-20261230162831";
-import * as guide from "./guide.js?v=3.3.0-20261230162831";
-import * as nova from "./personality.js?v=3.3.0-20261230162831";
-import * as wake from "./wake.js?v=3.3.0-20261230162831";
-import * as weather from "./weather.js?v=3.3.0-20261230162831";
-import * as scene from "./scene.js?v=3.3.0-20261230162831";
-import * as countdown from "./countdown.js?v=3.3.0-20261230162831";
-import * as mapalerts from "./mapalerts.js?v=3.3.0-20261230162831";
+import { state, set, subscribe, store } from "./state.js?v=3.3.0-20261230163005";
+import * as api from "./api.js?v=3.3.0-20261230163005";
+import * as audio from "./audio.js?v=3.3.0-20261230163005";
+import * as voice from "./voice.js?v=3.3.0-20261230163005";
+import * as imu from "./imu.js?v=3.3.0-20261230163005";
+import * as events from "./events.js?v=3.3.0-20261230163005";
+import * as gps from "./gps.js?v=3.3.0-20261230163005";
+import * as nav from "./nav.js?v=3.3.0-20261230163005";
+import * as cams from "./camera.js?v=3.3.0-20261230163005";
+import * as vision from "./vision.js?v=3.3.0-20261230163005";
+import * as guide from "./guide.js?v=3.3.0-20261230163005";
+import * as nova from "./personality.js?v=3.3.0-20261230163005";
+import * as wake from "./wake.js?v=3.3.0-20261230163005";
+import * as weather from "./weather.js?v=3.3.0-20261230163005";
+import * as scene from "./scene.js?v=3.3.0-20261230163005";
+import * as countdown from "./countdown.js?v=3.3.0-20261230163005";
+import * as mapalerts from "./mapalerts.js?v=3.3.0-20261230163005";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));

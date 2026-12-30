@@ -1,6 +1,6 @@
 // NOVA's personality and conversation engine, aware of the drive (speed, route, G-forces, what the cameras see).
-import { chat } from "./api.js?v=3.1.5-20261230143005";
-import { state, store } from "./state.js?v=3.1.5-20261230143005";
+import { chat } from "./api.js?v=3.1.6-20261230143517";
+import { state, store } from "./state.js?v=3.1.6-20261230143517";
 
 const name = () => store.get("name", "Ishan");
 const SYSTEM = () => `You are NOVA, ${name()}'s personal AI co-driver, riding in the passenger seat of their car. Call them ${name()}.

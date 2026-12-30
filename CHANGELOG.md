@@ -4,6 +4,7 @@ Every update gets its own page in [`updates/`](updates/). Newest first.
 
 | Version | Date | Highlights |
 |---|---|---|
+| [3.1.6](updates/v3.1.6.md) | 30 Dec 2026 | Ducking: NOVA lowers her voice smoothly when you talk over her, comes back up if you stop, fades out (not cuts off) when called |
 | [3.1.5](updates/v3.1.5.md) | 30 Dec 2026 | "Hello/hi/yo NOVA" (and misheard spellings), talk over her to silence her, waits for you to finish, listening On/Off (guide only), self-restarting recognition, name + pronunciation setting |
 | [3.1.4](updates/v3.1.4.md) | 30 Dec 2026 | Route preview (whole route, travel + arrival time from now, where traffic starts, weather/wind/AQI at the destination), short spoken trip briefing, "tell me more", start by driving off |
 | [3.1.3](updates/v3.1.3.md) | 28 Dec 2026 | Front cam button removed (road cam stays), directions card moved to the left under NOVA's subtitles with the next two turns |

@@ -1,6 +1,6 @@
 // Audio management: one output channel for NOVA, with priorities, interruption and cooldowns.
 // Priorities: 4 safety/hazard · 3 navigation · 2 driving reaction · 1 conversation · 0 ambient remark
-import { set } from "./state.js?v=3.1.5-20261230143005";
+import { set } from "./state.js?v=3.1.6-20261230143517";
 
 let ctx = null, current = null;          // current = { prio, source, id, done }
 const queue = [];                        // waiting utterances: { prio, id, play(): Promise, cancel() }
@@ -9,8 +9,9 @@ let lastEnd = 0;
 export const COOLDOWN = { hazard: 4000, nav: 0, reaction: 9000, chat: 0, remark: 45000, status: 0 };
 const MIN_GAP = 700;                     // breathing room between separate utterances
 
+let out = null;                          // master volume for NOVA's voice: lets her fade down instead of cutting off
 export function unlock() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = ctx.createGain(); out.connect(ctx.destination); }
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
@@ -43,6 +44,25 @@ export function interrupt(minPrio = 99) {
 }
 export function clear() { queue.length = 0; interrupt(); }
 
+// Ducking: lower her voice smoothly (when you start talking over her), and bring it back if you stop.
+let fadeT = null;
+function ramp(to, ms) {
+  if (!ctx || !out) return;
+  const g = out.gain, t = ctx.currentTime;
+  g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + ms / 1000);
+}
+let fading = false, level = 1;          // level: where her volume should be (1 normal, lower while ducked)
+export function duck(to = 0.25, ms = 350) { if (!fading) { level = to; ramp(to, ms); } }
+export function unduck(ms = 600) { if (!fading) { level = 1; ramp(1, ms); } }
+export const ducked = () => !!out && out.gain.value < 0.95;
+// Fade her out over ms, then stop and drop what was queued; volume is back to normal for whatever she says next.
+export function fadeStop(ms = 500) {
+  if (!current) { clear(); return; }
+  if (fading) return;
+  fading = true; ramp(0, ms);
+  fadeT = setTimeout(() => { try { clear(); } finally { fading = false; level = 1; } }, ms + 30);
+}
+
 async function pump() {
   if (current || !queue.length) return;
   const wait = MIN_GAP - (Date.now() - lastEnd);
@@ -64,7 +84,9 @@ export function playChunks(bufferPromises) {
     for (const p of bufferPromises) {
       const buf = await p; if (stopped || !buf) return;
       await new Promise(res => {
-        src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+        src = ctx.createBufferSource(); src.buffer = buf; src.connect(out || ctx.destination);
+        // each new piece starts at the volume it should have (a fade or duck on an idle node can leave it stale)
+        if (out && !fading) { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(level, t); }
         if (tapNode) src.connect(tapNode);                 // Calm Mode recording: NOVA's voice also goes into the video
         src.onended = res; src.start();
       });

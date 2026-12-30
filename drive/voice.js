@@ -1,8 +1,8 @@
 // NOVA's voice: one neural voice identity (Groq Orpheus "autumn"), expressive delivery via direction tags.
 // No browser speech synthesis and no other voice: if the service fails she stays silent and Settings shows why.
-import { tts } from "./api.js?v=3.1.5-20261230143005";
-import * as audio from "./audio.js?v=3.1.5-20261230143005";
-import { set } from "./state.js?v=3.1.5-20261230143005";
+import { tts } from "./api.js?v=3.1.6-20261230143517";
+import * as audio from "./audio.js?v=3.1.6-20261230143517";
+import { set } from "./state.js?v=3.1.6-20261230143517";
 
 // Orpheus on Groq takes bracketed directions; each request is at most 200 characters.
 // Groq documents free-text 1-2 word directions ([cheerful], [excited], [whisper], [dramatic gasp], [giggling]…);

@@ -1,18 +1,18 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.5-20261230143005";
-import * as api from "./api.js?v=3.1.5-20261230143005";
-import * as audio from "./audio.js?v=3.1.5-20261230143005";
-import * as voice from "./voice.js?v=3.1.5-20261230143005";
-import * as imu from "./imu.js?v=3.1.5-20261230143005";
-import * as events from "./events.js?v=3.1.5-20261230143005";
-import * as gps from "./gps.js?v=3.1.5-20261230143005";
-import * as nav from "./nav.js?v=3.1.5-20261230143005";
-import * as cams from "./camera.js?v=3.1.5-20261230143005";
-import * as vision from "./vision.js?v=3.1.5-20261230143005";
-import * as guide from "./guide.js?v=3.1.5-20261230143005";
-import * as nova from "./personality.js?v=3.1.5-20261230143005";
-import * as wake from "./wake.js?v=3.1.5-20261230143005";
-import * as weather from "./weather.js?v=3.1.5-20261230143005";
+import { state, set, subscribe, store } from "./state.js?v=3.1.6-20261230143517";
+import * as api from "./api.js?v=3.1.6-20261230143517";
+import * as audio from "./audio.js?v=3.1.6-20261230143517";
+import * as voice from "./voice.js?v=3.1.6-20261230143517";
+import * as imu from "./imu.js?v=3.1.6-20261230143517";
+import * as events from "./events.js?v=3.1.6-20261230143517";
+import * as gps from "./gps.js?v=3.1.6-20261230143517";
+import * as nav from "./nav.js?v=3.1.6-20261230143517";
+import * as cams from "./camera.js?v=3.1.6-20261230143517";
+import * as vision from "./vision.js?v=3.1.6-20261230143517";
+import * as guide from "./guide.js?v=3.1.6-20261230143517";
+import * as nova from "./personality.js?v=3.1.6-20261230143517";
+import * as wake from "./wake.js?v=3.1.6-20261230143517";
+import * as weather from "./weather.js?v=3.1.6-20261230143517";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -306,7 +306,7 @@ async function onCommand(text) {
   }
   catch (e) { caption("I couldn't think just now: " + e.message); }
 }
-$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.clear(); return; } if (wake.supported) wake.begin(true); };
+$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.fadeStop(450); return; } if (wake.supported) wake.begin(true); };
 
 // ── Cameras + vision ──
 document.querySelectorAll(".cam").forEach(sec => {

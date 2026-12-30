@@ -2,8 +2,8 @@
 // she's called. Browser speech recognition, kept alive by a watchdog. Two modes, chosen in settings or by voice:
 //   always: listening all the time (default)
 //   off:    no listening at all; NOVA only guides. Tapping her bubble listens for one question.
-import { set, state, store, subscribe } from "./state.js?v=3.1.5-20261230143005";
-import * as audio from "./audio.js?v=3.1.5-20261230143005";
+import { set, state, store, subscribe } from "./state.js?v=3.1.6-20261230143517";
+import * as audio from "./audio.js?v=3.1.6-20261230143517";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const supported = !!SR;
@@ -16,7 +16,7 @@ const CALLED = new RegExp(`\\b(?:${GREET}[\\s,!.]*)?${NOVA}\\b[\\s,!.]*(?:listen
 const BARE = new RegExp(`^\\s*${GREET}\\b[\\s,!.]*`, "i");                                             // "hello…" to start
 const HUSH = /\b(stop|quiet|shut up|silence|enough|wait|chup|bas)\b/i;
 
-let rec = null, startedAt = 0, fails = 0, armed = false, once = false;
+let unduckT = null, rec = null, startedAt = 0, fails = 0, armed = false, once = false;
 let awaiting = false, words = "", quietT = null, giveUpT = null, onCmd = null, onWake = null, said = "";
 const mode = () => store.get("listen-mode", "always");
 // iPhone Safari can't reliably listen and play NOVA's voice at once: there she pauses listening while speaking
@@ -101,8 +101,13 @@ function heard(e) {
     return;
   }
 
-  // talking over her: "stop", "quiet", or calling her name silences her (her own voice is ignored)
-  if (state.voice.speaking && !echo(t) && (CALLED.test(t) || HUSH.test(t))) { audio.clear(); if (!CALLED.test(t)) return; }
+  // talking over her: as soon as you start speaking she lowers her voice; if you stop, she comes back up.
+  // Calling her name, or "stop" / "quiet", fades her out and she listens. Her own voice is ignored throughout.
+  if (state.voice.speaking && !echo(t)) {
+    audio.duck(0.25, 350);
+    clearTimeout(unduckT); unduckT = setTimeout(() => { if (state.voice.speaking && !awaiting) audio.unduck(700); }, 1800);
+    if (CALLED.test(t) || HUSH.test(t)) { audio.fadeStop(500); if (!CALLED.test(t)) return; }
+  }
 
   // called by name anywhere, or "hello / hi / hey / yo" at the start; check the other spellings the recogniser offered too
   const hit = [t, ...alts].map(x => x.match(CALLED) || x.match(BARE)).find(Boolean);
@@ -118,7 +123,7 @@ function heard(e) {
 // Start taking a question: NOVA stops talking, a soft tone plays, and she listens for up to 8 s of silence.
 export function begin(fromTap) {
   if (awaiting) return;
-  audio.clear();
+  clearTimeout(unduckT); audio.fadeStop(450);
   awaiting = true; words = ""; if (fromTap && mode() === "off") once = true;
   set("wake.status", "listening");
   tone();

@@ -269,3 +269,8 @@ body:has(.preview:not([hidden])) .nova{max-width:calc(100vw - var(--cornerw) - v
 body[data-mic=ready] .orb::after{background:#5BD8FF}
 body[data-mic=listening] .orb::after{background:#fff;box-shadow:0 0 0 3px rgba(91,216,255,.6)}
 body[data-mic=paused] .orb::after,body[data-mic=denied] .orb::after,body[data-mic=offline] .orb::after,body[data-mic=mic-busy] .orb::after{background:#6b7785}
+
+/* v3.1.7: which listening mode is on, next to her name */
+#novaMode{font-style:normal;font-weight:500;letter-spacing:0;text-transform:none;color:rgba(255,255,255,.55);font-size:11px;margin-left:2px}
+body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,216,255,.45)}
+.seg{flex-wrap:wrap}

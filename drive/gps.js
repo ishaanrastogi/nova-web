@@ -1,6 +1,6 @@
 // GPS tracking: position, speed, heading, odometer (total km persisted, trip km), and GPS acceleration for IMU calibration.
-import { set, patch, state, store } from "./state.js?v=3.1.6-20261230143517";
-import { teach } from "./imu.js?v=3.1.6-20261230143517";
+import { set, patch, state, store } from "./state.js?v=3.1.7-20261230143908";
+import { teach } from "./imu.js?v=3.1.7-20261230143908";
 
 let watchId = null, last = null, prevSpeed = null;
 const listeners = new Set();

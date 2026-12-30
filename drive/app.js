@@ -1,18 +1,18 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.1.6-20261230143517";
-import * as api from "./api.js?v=3.1.6-20261230143517";
-import * as audio from "./audio.js?v=3.1.6-20261230143517";
-import * as voice from "./voice.js?v=3.1.6-20261230143517";
-import * as imu from "./imu.js?v=3.1.6-20261230143517";
-import * as events from "./events.js?v=3.1.6-20261230143517";
-import * as gps from "./gps.js?v=3.1.6-20261230143517";
-import * as nav from "./nav.js?v=3.1.6-20261230143517";
-import * as cams from "./camera.js?v=3.1.6-20261230143517";
-import * as vision from "./vision.js?v=3.1.6-20261230143517";
-import * as guide from "./guide.js?v=3.1.6-20261230143517";
-import * as nova from "./personality.js?v=3.1.6-20261230143517";
-import * as wake from "./wake.js?v=3.1.6-20261230143517";
-import * as weather from "./weather.js?v=3.1.6-20261230143517";
+import { state, set, subscribe, store } from "./state.js?v=3.1.7-20261230143908";
+import * as api from "./api.js?v=3.1.7-20261230143908";
+import * as audio from "./audio.js?v=3.1.7-20261230143908";
+import * as voice from "./voice.js?v=3.1.7-20261230143908";
+import * as imu from "./imu.js?v=3.1.7-20261230143908";
+import * as events from "./events.js?v=3.1.7-20261230143908";
+import * as gps from "./gps.js?v=3.1.7-20261230143908";
+import * as nav from "./nav.js?v=3.1.7-20261230143908";
+import * as cams from "./camera.js?v=3.1.7-20261230143908";
+import * as vision from "./vision.js?v=3.1.7-20261230143908";
+import * as guide from "./guide.js?v=3.1.7-20261230143908";
+import * as nova from "./personality.js?v=3.1.7-20261230143908";
+import * as wake from "./wake.js?v=3.1.7-20261230143908";
+import * as weather from "./weather.js?v=3.1.7-20261230143908";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -109,7 +109,7 @@ subscribe(path => {
   if (path === "route") paintRoute();
   if (path === "voice.speaking") document.body.classList.toggle("speaking", state.voice.speaking);
   if (path === "wake.status") document.body.classList.toggle("listening", state.wake.status === "listening");
-  if (path === "wake.status") { const s = state.wake.status; document.body.dataset.mic = s; }
+  if (path === "wake.status") { const s = state.wake.status; document.body.dataset.mic = s; paintListen(); }
   if (path === "wake.status" && state.wake.status === "mic-busy") caption("Another app is using the microphone, so I can't hear you. Close it and I'll listen again.");
   if (path === "wake.status" && state.wake.status === "offline") caption("Listening needs the internet on this phone. I'll keep trying.");
   if (path === "wake.status" && state.wake.status === "denied") caption("I'm not allowed to use the microphone. Allow it for this site in your browser settings so I can hear you.");
@@ -284,12 +284,20 @@ $("centerBtn").onclick = () => nav.recenter();
 // ── Conversation ──
 // called: she stops talking, a soft chime plays and the subtitles say she's listening (no spoken "Yes?" to talk over you)
 function onWake() { caption("Listening…"); }
-async function onCommand(text) {
+// after anything you say, she picks up what she was saying when you cut in (her reply to you comes first)
+async function onCommand(text) { try { await handleCommand(text); } finally { wake.resumeCut(); } }
+wake.onResumeCut(c => say((c.cat === "chat" ? "Anyway, as I was saying, " : "") + c.text, { prio: c.cat === "nav" ? 3 : 1, cat: c.cat, emotion: "warm" }));
+function setListen(m, line) { wake.setMode(m); paintListen(); audio.dropCut(); say(line, { prio: 2, cat: "status", emotion: "warm" }); }
+async function handleCommand(text) {
   caption("“" + text + "”");
   if (/\b(stop|don'?t|no more|turn off|switch off|pause)\b.*\blisten/i.test(text) || /\bmute (the )?mic/i.test(text)) {
-    wake.setMode("off"); paintListen(); say("Okay, I've stopped listening. I'll still guide you. Tap my bubble when you need me.", { prio: 2, cat: "status", emotion: "warm" }); return; }
+    setListen("off", "Okay, I've stopped listening. I'll still guide you. Tap my bubble when you need me."); return; }
+  if (/\b(listening|conversation|chat|talk) mode\b|\blisten to (everything|me all the time|whatever i say)\b|\bno wake word\b/i.test(text)) {
+    setListen("listen", "Listening mode on. Just talk to me, no need to say my name."); return; }
+  if (/\b(normal|wake ?word|quiet) mode\b|\bonly (listen|respond) when i (say|call)/i.test(text)) {
+    setListen("wake", "Normal mode. Say hello NOVA when you need me."); return; }
   if (/\b(start|keep|always|turn on|switch on|resume)\b.*\blisten/i.test(text)) {
-    wake.setMode("always"); paintListen(); say("I'm listening again. Just say hello NOVA.", { prio: 2, cat: "status", emotion: "cheerful" }); return; }
+    setListen("wake", "I'm listening again. Just say hello NOVA, or ask for listening mode."); return; }
   const navMatch = text.match(/\b(?:navigate|take me|drive|directions|route|go|get|head|way|show me the way|how (?:do|can) i get)\s+(?:me\s+)?(?:back\s+)?(?:to|towards|till)\s+(?:the\s+)?(.+)/i);
   if (navMatch) { const p = await findPlace(navMatch[1].replace(/[.?!]+$/, ""), true); if (!p) say("Hmm, I couldn't find that place.", { prio: 1, cat: "chat", emotion: "warm" }); return; }
   if (state.route && /\b(show|see|view|preview)\b.*\b(route|whole way|full way|map|trip)\b/i.test(text)) { if (trip) { openPreview(); say(briefing(false), { prio: 1, cat: "nav", emotion: "calm" }); } else nav.showOverview(); return; }
@@ -306,7 +314,7 @@ async function onCommand(text) {
   }
   catch (e) { caption("I couldn't think just now: " + e.message); }
 }
-$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.fadeStop(450); return; } if (wake.supported) wake.begin(true); };
+$("nova").onclick = () => { audio.unlock(); if (state.voice.speaking) { audio.dropCut(); audio.fadeStop(450); return; } if (wake.supported) wake.begin({ tap: true }); };
 
 // ── Cameras + vision ──
 document.querySelectorAll(".cam").forEach(sec => {
@@ -418,13 +426,17 @@ function openSettings() {
   paintVoice(); checkServices(); diag(); $("sheet").hidden = false;
 }
 // ── You + listening ──
+const MODE_LABEL = { listen: "· listening", wake: "· say “hello NOVA”", off: "· mic off" };
 function paintListen() {
   const m = wake.getMode();
+  $("novaMode").textContent = wake.supported && state.wake.status !== "denied" ? MODE_LABEL[m] : "· mic off";
   document.querySelectorAll("#listenSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
   const s = state.wake.status;
   $("listenNote").textContent = !wake.supported ? "This browser can't do speech recognition. Use Chrome on Android or Safari on iPhone."
     : s === "denied" ? "Microphone blocked. Allow it for this site in your browser settings."
     : m === "off" ? "NOVA isn't listening. She still guides you. Tap her bubble to ask one question."
+    : m === "listen" ? "Just talk: anything you say goes to NOVA, no wake word needed (“hello NOVA” still works). She'll also hear passengers, so switch to Normal when others are talking."
+      + (wake.IOS ? " On iPhone she can't hear you while she's talking: tap her bubble to stop her." : " Talk over her and she lowers her voice, then picks up where she left off.")
     : wake.IOS ? "Say “hello NOVA”, “hi NOVA” or “yo NOVA”. On iPhone she can't hear you while she's talking: tap her bubble to stop her."
     : "Say “hello NOVA”, “hi NOVA” or “yo NOVA”, even while she's talking: she goes quiet and listens.";
 }

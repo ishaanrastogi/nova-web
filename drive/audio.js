@@ -1,6 +1,6 @@
 // Audio management: one output channel for NOVA, with priorities, interruption and cooldowns.
 // Priorities: 4 safety/hazard · 3 navigation · 2 driving reaction · 1 conversation · 0 ambient remark
-import { set } from "./state.js?v=3.1.6-20261230143517";
+import { set } from "./state.js?v=3.1.7-20261230143908";
 
 let ctx = null, current = null;          // current = { prio, source, id, done }
 const queue = [];                        // waiting utterances: { prio, id, play(): Promise, cancel() }
@@ -56,8 +56,13 @@ export function duck(to = 0.25, ms = 350) { if (!fading) { level = to; ramp(to, 
 export function unduck(ms = 600) { if (!fading) { level = 1; ramp(1, ms); } }
 export const ducked = () => !!out && out.gain.value < 0.95;
 // Fade her out over ms, then stop and drop what was queued; volume is back to normal for whatever she says next.
-export function fadeStop(ms = 500) {
+// keep: remember the rest of what she was saying, so she can continue after you've spoken (see takeCut)
+let cut = null;
+export const takeCut = () => { const c = cut; cut = null; return c; };
+export const dropCut = () => { cut = null; };
+export function fadeStop(ms = 500, keep = false) {
   if (!current) { clear(); return; }
+  if (keep && !fading && current.rest && (current.cat === "chat" || current.cat === "nav")) { const r = current.rest(); if (r) cut = { text: r, cat: current.cat }; }
   if (fading) return;
   fading = true; ramp(0, ms);
   fadeT = setTimeout(() => { try { clear(); } finally { fading = false; level = 1; } }, ms + 30);
@@ -69,7 +74,7 @@ async function pump() {
   if (wait > 0) { setTimeout(pump, wait); return; }
   const item = queue.shift();
   const h = item.run(unlock());
-  current = { prio: item.prio, stop: h.stop };
+  current = { prio: item.prio, stop: h.stop, rest: h.rest, cat: item.cat };
   set("voice.speaking", true);
   try { await h.promise; } catch (_) {}
   if (current && current.stop === h.stop) { current = null; set("voice.speaking", false); }
@@ -79,9 +84,10 @@ async function pump() {
 
 // Play a list of AudioBuffer promises back to back (chunks of one utterance), stoppable.
 export function playChunks(bufferPromises) {
-  let stopped = false, src = null;
+  let stopped = false, src = null, at = 0;
   const promise = (async () => {
-    for (const p of bufferPromises) {
+    for (const [i, p] of bufferPromises.entries()) {
+      at = i;
       const buf = await p; if (stopped || !buf) return;
       await new Promise(res => {
         src = ctx.createBufferSource(); src.buffer = buf; src.connect(out || ctx.destination);
@@ -93,5 +99,5 @@ export function playChunks(bufferPromises) {
       if (stopped) return;
     }
   })();
-  return { promise, stop: () => { stopped = true; try { src && src.stop(); } catch (_) {} } };
+  return { promise, stop: () => { stopped = true; try { src && src.stop(); } catch (_) {} }, at: () => at };
 }

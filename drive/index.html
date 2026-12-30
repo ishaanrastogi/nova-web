@@ -11,7 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.1.6-20261230143517">
+<link rel="stylesheet" href="./drive.css?v=3.1.7-20261230143908">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -24,7 +24,7 @@
 <div class="hud" id="hud" hidden>
   <div class="glass nova" id="nova" role="button" aria-label="Talk to NOVA">
     <div class="orb" id="orb"><i></i></div>
-    <div class="nt"><b>NOVA</b><span id="caption">Ready when you are.</span></div>
+    <div class="nt"><b>NOVA <em id="novaMode"></em></b><span id="caption">Ready when you are.</span></div>
   </div>
 
   <div class="glass route" id="routeCard">
@@ -128,7 +128,7 @@
       <button class="sbtn ghost" id="sayName">Hear her say it</button>
     </section>
     <section><h4>Listening</h4>
-      <div class="seg" id="listenSeg"><button type="button" data-m="always">Always listening</button><button type="button" data-m="off">Off (guide only)</button></div>
+      <div class="seg" id="listenSeg"><button type="button" data-m="listen">Listening mode</button><button type="button" data-m="wake">Normal (wake word)</button><button type="button" data-m="off">Off (guide only)</button></div>
       <p class="hint" id="listenNote"></p>
     </section>
     <section><h4>NOVA's voice</h4><div class="status" id="voiceStatus">Not tested</div><button class="sbtn" id="testVoice">Test voice</button></section>
@@ -142,7 +142,7 @@
   </div>
 </div>
 
-<script>window.HD_VERSION = "3.1.6 (20261230143517)";</script>
-<script type="module" src="./app.js?v=3.1.6-20261230143517"></script>
+<script>window.HD_VERSION = "3.1.7 (20261230143908)";</script>
+<script type="module" src="./app.js?v=3.1.7-20261230143908"></script>
 </body>
 </html>

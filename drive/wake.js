@@ -1,9 +1,10 @@
-// Listening: "hello", "hi NOVA", "yo NOVA", "hey NOVA, listen"... starts a question, and NOVA goes quiet as soon as
-// she's called. Browser speech recognition, kept alive by a watchdog. Two modes, chosen in settings or by voice:
-//   always: listening all the time (default)
+// Listening. Browser speech recognition, kept alive by a watchdog. Three modes, chosen in settings or by voice:
+//   listen: listening mode: whatever you say is for her, no wake word needed (the wake word still works)
+//   wake:   normal mode: she only responds after "hello / hi / hey / yo NOVA" (default)
 //   off:    no listening at all; NOVA only guides. Tapping her bubble listens for one question.
-import { set, state, store, subscribe } from "./state.js?v=3.1.6-20261230143517";
-import * as audio from "./audio.js?v=3.1.6-20261230143517";
+// Talking over her lowers her voice; when she's interrupted for you, she remembers the rest and picks it up after.
+import { set, state, store, subscribe } from "./state.js?v=3.1.7-20261230143908";
+import * as audio from "./audio.js?v=3.1.7-20261230143908";
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const supported = !!SR;
@@ -18,7 +19,7 @@ const HUSH = /\b(stop|quiet|shut up|silence|enough|wait|chup|bas)\b/i;
 
 let unduckT = null, rec = null, startedAt = 0, fails = 0, armed = false, once = false;
 let awaiting = false, words = "", quietT = null, giveUpT = null, onCmd = null, onWake = null, said = "";
-const mode = () => store.get("listen-mode", "always");
+const mode = () => { const m = store.get("listen-mode", "wake"); return m === "always" ? "wake" : m; };   // "always" was 3.1.5's name for normal
 // iPhone Safari can't reliably listen and play NOVA's voice at once: there she pauses listening while speaking
 // (tap her bubble to stop her). Elsewhere she keeps listening, so you can talk over her.
 const listenWhileSpeaking = () => !IOS;
@@ -40,17 +41,18 @@ export const resume = () => { fails = 0; refresh(); };
 function wanted() {
   if (!armed || document.hidden) return false;
   if (state.voice.speaking && !listenWhileSpeaking() && !awaiting) return false;
-  return mode() === "always" || awaiting || once;
+  return mode() !== "off" || awaiting || once;
 }
 function refresh() {
   if (!armed) return;
   if (!wanted()) { if (rec && !awaiting) pause(); status(); return; }
   if (!rec) listen();
+  status();
 }
 function status() {
   if (!armed) return set("wake.status", "off");
   if (awaiting) return set("wake.status", "listening");
-  set("wake.status", mode() === "off" ? "paused" : rec ? "ready" : "starting");
+  set("wake.status", mode() === "off" ? "paused" : !rec ? "starting" : mode() === "listen" ? "open" : "ready");
 }
 function pause() { if (rec) { const r = rec; rec = null; r.onend = null; r.onresult = null; r.onerror = null; try { r.abort(); } catch (_) {} } }
 function listen() {
@@ -101,32 +103,38 @@ function heard(e) {
     return;
   }
 
+  const own = echo(t), n = norm(t).split(" ").filter(Boolean).length, open = mode() === "listen";
   // talking over her: as soon as you start speaking she lowers her voice; if you stop, she comes back up.
-  // Calling her name, or "stop" / "quiet", fades her out and she listens. Her own voice is ignored throughout.
-  if (state.voice.speaking && !echo(t)) {
+  // "Stop" / "quiet" fades her out for good. Her own voice is ignored throughout.
+  if (state.voice.speaking && !own) {
     audio.duck(0.25, 350);
     clearTimeout(unduckT); unduckT = setTimeout(() => { if (state.voice.speaking && !awaiting) audio.unduck(700); }, 1800);
-    if (CALLED.test(t) || HUSH.test(t)) { audio.fadeStop(500); if (!CALLED.test(t)) return; }
+    if (HUSH.test(t) && n <= 3 && !CALLED.test(t)) { audio.dropCut(); audio.fadeStop(500); return; }
   }
 
   // called by name anywhere, or "hello / hi / hey / yo" at the start; check the other spellings the recogniser offered too
   const hit = [t, ...alts].map(x => x.match(CALLED) || x.match(BARE)).find(Boolean);
-  if (!hit) return;
+  if (!hit) {
+    // listening mode: anything you say (two words or more, and not her own voice) is for her
+    if (open && !own && n >= 2) { begin({ quiet: true }); if (fin) words = t; clearTimeout(quietT); quietT = setTimeout(() => finish((words || t).trim()), fin ? 900 : 1600); caption("“" + t + "”"); }
+    return;
+  }
   if (state.voice.speaking && echo(t)) return;
   const src = [t, ...alts].find(x => x.match(CALLED) || x.match(BARE)) || t;
   const rest = src.slice(hit.index + hit[0].length).trim();
-  if (HUSH.test(rest) && rest.split(/\s+/).length <= 2) return;      // "NOVA, stop" just silences her
+  if (HUSH.test(rest) && rest.split(/\s+/).length <= 2) { audio.dropCut(); audio.fadeStop(500); return; }   // "NOVA, stop" just silences her
   begin();
   if (rest) { words = fin ? rest : ""; clearTimeout(quietT); quietT = setTimeout(() => finish((words || rest).trim()), fin ? 900 : 1600); caption("“" + rest + "”"); }
 }
 
 // Start taking a question: NOVA stops talking, a soft tone plays, and she listens for up to 8 s of silence.
-export function begin(fromTap) {
+// quiet: listening mode picked you up without a wake word, so no chime. Whatever she was saying fades out and is kept.
+export function begin(opts = {}) {
   if (awaiting) return;
-  clearTimeout(unduckT); audio.fadeStop(450);
-  awaiting = true; words = ""; if (fromTap && mode() === "off") once = true;
+  clearTimeout(unduckT); audio.fadeStop(450, true);
+  awaiting = true; words = ""; if (opts.tap && mode() === "off") once = true;
   set("wake.status", "listening");
-  tone();
+  if (!opts.quiet) tone();
   onWake && onWake();
   clearTimeout(giveUpT); giveUpT = setTimeout(() => { if (!words) finish(""); }, 8000);
   if (!rec) listen();
@@ -137,9 +145,14 @@ function finish(text) {
   awaiting = false; words = ""; once = false;
   status(); refresh();
   if (text) onCmd(text);
-  else caption("I didn't catch that. Say “hello NOVA” again, or tap me.");
+  else { caption("I didn't catch that. Say “hello NOVA” again, or tap me."); resumeCut(); }
 }
 export const listening = () => awaiting;
+// after you've spoken: let the app pick up what she was saying (it calls this once her reply, if any, is queued)
+let onResume = null;
+export const onResumeCut = fn => onResume = fn;
+function resumeCut() { const c = audio.takeCut(); if (c && onResume) onResume(c); }
+export { resumeCut };
 
 // a short, soft two-note chime (not a voice), so you know she's listening without her talking over you
 function tone() {

@@ -1,21 +1,21 @@
 // NOVA Drive: integration of all modules + UI.
-import { state, set, subscribe, store } from "./state.js?v=3.3.2-20261230181514";
-import * as api from "./api.js?v=3.3.2-20261230181514";
-import * as audio from "./audio.js?v=3.3.2-20261230181514";
-import * as voice from "./voice.js?v=3.3.2-20261230181514";
-import * as imu from "./imu.js?v=3.3.2-20261230181514";
-import * as events from "./events.js?v=3.3.2-20261230181514";
-import * as gps from "./gps.js?v=3.3.2-20261230181514";
-import * as nav from "./nav.js?v=3.3.2-20261230181514";
-import * as cams from "./camera.js?v=3.3.2-20261230181514";
-import * as vision from "./vision.js?v=3.3.2-20261230181514";
-import * as guide from "./guide.js?v=3.3.2-20261230181514";
-import * as nova from "./personality.js?v=3.3.2-20261230181514";
-import * as wake from "./wake.js?v=3.3.2-20261230181514";
-import * as weather from "./weather.js?v=3.3.2-20261230181514";
-import * as scene from "./scene.js?v=3.3.2-20261230181514";
-import * as countdown from "./countdown.js?v=3.3.2-20261230181514";
-import * as mapalerts from "./mapalerts.js?v=3.3.2-20261230181514";
+import { state, set, subscribe, store } from "./state.js?v=3.3.3-20270102001053";
+import * as api from "./api.js?v=3.3.3-20270102001053";
+import * as audio from "./audio.js?v=3.3.3-20270102001053";
+import * as voice from "./voice.js?v=3.3.3-20270102001053";
+import * as imu from "./imu.js?v=3.3.3-20270102001053";
+import * as events from "./events.js?v=3.3.3-20270102001053";
+import * as gps from "./gps.js?v=3.3.3-20270102001053";
+import * as nav from "./nav.js?v=3.3.3-20270102001053";
+import * as cams from "./camera.js?v=3.3.3-20270102001053";
+import * as vision from "./vision.js?v=3.3.3-20270102001053";
+import * as guide from "./guide.js?v=3.3.3-20270102001053";
+import * as nova from "./personality.js?v=3.3.3-20270102001053";
+import * as wake from "./wake.js?v=3.3.3-20270102001053";
+import * as weather from "./weather.js?v=3.3.3-20270102001053";
+import * as scene from "./scene.js?v=3.3.3-20270102001053";
+import * as countdown from "./countdown.js?v=3.3.3-20270102001053";
+import * as mapalerts from "./mapalerts.js?v=3.3.3-20270102001053";
 
 const $ = id => document.getElementById(id);
 const IOS = !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
@@ -555,6 +555,27 @@ setInterval(async () => {
   paintCam();
 }, 15000);
 $("lensSel").onchange = e => store.set("rear-lens", e.target.value);
+// ── Install as an app (home screen / desktop) ──
+let installEvt = null;
+const standalone = () => matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function paintInstall() {
+  const b = $("installBtn"), n = $("installNote");
+  if (standalone()) { b.hidden = true; $("installStart").hidden = true; n.textContent = "Installed: you're using NOVA HyperDrive as an app."; return; }
+  b.hidden = false; $("installStart").hidden = !installEvt && !isIOS;
+  if (installEvt) n.textContent = "Put NOVA HyperDrive on your home screen so it opens full screen like a normal app.";
+  else if (isIOS) n.textContent = "On iPhone: tap the Share button in Safari, then \"Add to Home Screen\", then Add.";
+  else n.textContent = "If nothing happens, open your browser's menu (⋮) and choose \"Install app\" or \"Add to Home screen\".";
+}
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; paintInstall(); });
+addEventListener("appinstalled", () => { installEvt = null; paintInstall(); say("NOVA HyperDrive is installed. You'll find me on your home screen.", { prio: 1, cat: "status" }); });
+$("installBtn").onclick = async () => {
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome !== "accepted") paintInstall(); return; }
+  paintInstall(); $("installNote").classList.add("flash"); setTimeout(() => $("installNote").classList.remove("flash"), 1200);
+};
+$("installStart").onclick = () => { if (installEvt) return $("installBtn").onclick(); caption("Tap Share in Safari, then \"Add to Home Screen\"."); };
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+paintInstall();
 // ── Privacy: one switch for camera, mic and GPS, and wiping what this phone keeps ──
 function privacyStop() {
   if (cams.isOpen("rear")) $("camRear").querySelector("[data-act=close]").click();

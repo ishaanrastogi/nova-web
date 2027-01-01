@@ -1,6 +1,6 @@
 // Two independent camera panels. Each opens and closes on its own.
 // Whether a phone can stream front AND rear at once depends on the hardware and Chrome; we genuinely try and report the result.
-import { set, state, store } from "./state.js?v=3.3.2-20261230181514";
+import { set, state, store } from "./state.js?v=3.3.3-20270102001053";
 
 const streams = { front: null, rear: null };
 const FACING = { front: "user", rear: "environment" };

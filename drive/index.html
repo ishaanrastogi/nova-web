@@ -12,7 +12,7 @@
 <meta name="format-detection" content="telephone=no">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>NOVA HyperDrive</title>
-<link rel="stylesheet" href="./drive.css?v=3.3.2-20261230181514">
+<link rel="stylesheet" href="./drive.css?v=3.3.3-20270102001053">
 <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -107,6 +107,7 @@
     </div>
     <p class="note" id="setupNote">Cameras are asked for when you open a camera panel.</p>
     <button class="go" id="goBtn">Start driving</button>
+    <button class="linkbtn" id="installStart" hidden>⤓ Install app</button>
   </div>
 </div>
 
@@ -148,6 +149,10 @@
       <label>Lens <select id="lensSel"><option value="">Phone's default back camera</option></select></label>
       <p class="hint">Run "Check cameras and speed" above to list the lenses. Changes apply next time the road cam opens.</p>
     </section>
+    <section><h4>Install app</h4>
+      <p class="hint" id="installNote">Put NOVA HyperDrive on your home screen so it opens full screen like a normal app.</p>
+      <button class="sbtn" id="installBtn">Install app</button>
+    </section>
     <section><h4>Privacy</h4>
       <p class="hint">The camera is analysed on this phone and never uploaded or recorded. Your location goes to TomTom (routes, traffic), Open-Meteo (weather, rounded to about 10 km) and OpenStreetMap (map, signals). What you say goes to Groq as text.</p>
       <div class="row2"><button class="sbtn" id="privStop">Turn off camera, mic and GPS</button><button class="sbtn ghost" id="wipe">Delete my data on this phone</button></div>
@@ -163,7 +168,7 @@
   </div>
 </div>
 
-<script src="./version.js?v=3.3.2-20261230181514"></script>
-<script type="module" src="./app.js?v=3.3.2-20261230181514"></script>
+<script src="./version.js?v=3.3.3-20270102001053"></script>
+<script type="module" src="./app.js?v=3.3.3-20270102001053"></script>
 </body>
 </html>

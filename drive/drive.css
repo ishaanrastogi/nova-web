@@ -297,3 +297,6 @@ body[data-mic=open] .orb::after{background:#5BD8FF;box-shadow:0 0 0 2px rgba(91,
 /* camera-on sign (privacy) */
 .camon{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:50%;transform:translateX(-50%);z-index:60;padding:4px 10px 4px 22px;border-radius:12px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;pointer-events:none}
 .camon::before{content:"";position:absolute;left:9px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 6px #ff4d4d}
+
+.hint.flash{color:#5BD8FF;transition:color .2s}
+.linkbtn{display:block;margin:10px auto 0;background:none;border:1px solid rgba(91,216,255,.5);color:#5BD8FF;border-radius:20px;padding:8px 18px;font:600 14px inherit}
